@@ -2,7 +2,7 @@ import React, { useState, useContext } from "react";
 import Search from "./Search.jsx";
 import { AiOutlineBarChart } from "react-icons/ai";
 import { ImNewspaper } from "react-icons/im";
-import { CiViewTable } from "react-icons/ci";
+import { FiGrid, FiLayers } from "react-icons/fi";
 import { connect } from "react-redux";
 import PropTypes from "prop-types";
 import Details from "./Details.jsx";
@@ -18,9 +18,15 @@ import StockFeatures from "./StockFeatures.jsx";
 function Dashboard({ auth: { isAuthenticated }, logout }) {
   const { stockSymbol } = useContext(StockContext);
   const [toDisplay, setToDisplay] = useState("Chart");
+  const sections = [
+    { label: "Chart", icon: AiOutlineBarChart },
+    { label: "Fundamentals", icon: FiGrid },
+    { label: "News", icon: ImNewspaper },
+    { label: "Stock data", icon: FiLayers },
+  ];
   return (
-    <div className="w-full container ">
-      <nav aria-label="Main navigation" className="relative z-30 rounded-b-2xl border border-slate-200/80 bg-white shadow-sm">
+    <div className="dashboard-shell">
+      <nav aria-label="Main navigation" className="dashboard-nav relative z-30">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-3 gap-y-3 px-4 py-4 sm:gap-x-5 sm:px-6">
           <a href="/" className="group flex shrink-0 items-center gap-3 no-underline">
             <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-emerald-50 ring-1 ring-emerald-100 transition group-hover:bg-emerald-100">
@@ -38,72 +44,31 @@ function Dashboard({ auth: { isAuthenticated }, logout }) {
         </div>
       </nav>
 
-      <div className="">
-        <div className="">
-          {/* <Card className="md:col-span-2 row-span-4" child="stock"/> */}
-          {/* {data[1]?<Chart data={data}/> : <h1 className="text-center">Loading Chart...</h1>} */}
-          <h1 className="text-blue-500 text-center py-3">{stockSymbol}</h1>
-          <div className="bg-white xl:py-0">
-            <Overview />
+      <main className="dashboard-main">
+        <div className="dashboard-heading">
+          <div>
+            <p className="dashboard-eyebrow"><span className="dashboard-status-dot" /> Your market workspace</p>
+            <h1>Explore <span>{stockSymbol}</span></h1>
+            <p>Price action, company insights and market events, all in one place.</p>
           </div>
-          <div className="py-4 flex gap-4">
-            <button
-              className="hover:transform hover:scale-105 transition duration-300"
-              style={{ display: "inline-flex", alignItems: "center" }}
-              onClick={() => setToDisplay("Chart")}
-            >
-              <AiOutlineBarChart
-                style={{ color: toDisplay === "Chart" ? "#76d18f" : "" }}
-                className="mr-2"
-              />
-              Chart
-            </button>
-            <button
-              className="hover:transform hover:scale-105 transition duration-300"
-              style={{ display: "inline-flex", alignItems: "center" }}
-              onClick={() => setToDisplay("Fundamentals")}
-            >
-              <CiViewTable
-                style={{ color: toDisplay === "Fundamentals" ? "#76d18f" : "" }}
-                className="mr-2"
-              />
-              Fundamentals
-            </button>
-            <button
-              className="hover:transform hover:scale-105 transition duration-300"
-              style={{ display: "inline-flex", alignItems: "center" }}
-              onClick={() => setToDisplay("News")}
-            >
-              <ImNewspaper
-                style={{ color: toDisplay === "News" ? "#76d18f" : "" }}
-                className="mr-2"
-              />
-              News
-            </button>
-            <button
-              className="hover:transform hover:scale-105 transition duration-300"
-              style={{ color: toDisplay === "Stock data" ? "#76d18f" : "" }}
-              onClick={() => setToDisplay("Stock data")}
-            >
-              Stock data
-            </button>
-          </div>
-          <hr></hr>
-          <div className="bg-white">
-            {toDisplay === "Chart" && <Chart />}
-            {toDisplay === "News" && <News />}
-            {toDisplay === "Fundamentals" && <Details />}
-            {toDisplay === "Stock data" && <StockFeatures />}
-            {/* <Chart/> */}
-            {/* <News/> */}
-          </div>
-          <br></br>
-
-          {/* <div className="py-60 md:py-40 xl:py-20">
-            <Details details={mockCompanyDetails}/>
-        </div> */}
+          <span className="dashboard-symbol">{stockSymbol}</span>
         </div>
-      </div>
+        <Overview />
+        <nav className="dashboard-tabs" aria-label="Stock sections">
+          {sections.map(({ label, icon: Icon }) => (
+            <button key={label} type="button" className={`dashboard-tab ${toDisplay === label ? "is-active" : ""}`}
+              aria-current={toDisplay === label ? "page" : undefined} onClick={() => setToDisplay(label)}>
+              <Icon aria-hidden="true" /> {label}
+            </button>
+          ))}
+        </nav>
+        <div className="dashboard-content" key={toDisplay}>
+          {toDisplay === "Chart" && <Chart />}
+          {toDisplay === "News" && <News />}
+          {toDisplay === "Fundamentals" && <Details />}
+          {toDisplay === "Stock data" && <StockFeatures />}
+        </div>
+      </main>
     </div>
   );
 }

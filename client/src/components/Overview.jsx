@@ -1,98 +1,85 @@
 import React, { useState, useEffect, useContext } from "react";
-import { connect,useDispatch } from "react-redux";
+import { connect, useDispatch, useSelector } from "react-redux";
 import axios from "axios";
-import PropTypes from "prop-types";
-// import { createClient }  from 'redis';
-import { MdAdd } from "react-icons/md";
-import { MdRemove } from "react-icons/md";
+import { MdAdd, MdRemove } from "react-icons/md";
+import { FiActivity, FiArrowDownRight, FiArrowUpRight } from "react-icons/fi";
 import StockContext from "./context/StockContext";
-import { useSelector } from "react-redux";
-import {loadUser} from "../actions/auth"
+import { loadUser } from "../actions/auth";
 import { fetchQuote } from "../API/stockAPI";
-function Overview({ auth: { user } }) {
-  const dispatch=useDispatch();
+
+const isNumber = (value) => typeof value === "number" && Number.isFinite(value);
+const formatPrice = (value) => isNumber(value)
+  ? new Intl.NumberFormat(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value)
+  : "—";
+
+export function Overview() {
+  const dispatch = useDispatch();
   const { stockSymbol } = useContext(StockContext);
-  const [quote, setQuote] = useState(null);
-  const [stockDataUnavailable, setStockDataUnavailable] = useState(false);
-  const currentUser=useSelector((state)=>state.auth);
+  const [state, setState] = useState({ symbol: "", quote: null, error: false });
+  const currentUser = useSelector((store) => store.auth);
   useEffect(() => {
-    const fetchData = async () => {
-      try {
-        setStockDataUnavailable(false);
-        setQuote(await fetchQuote(stockSymbol));
-      } catch (error) {
-        setQuote(null);
-        setStockDataUnavailable(true);
-      }
-    };
-    fetchData();
+    let active = true;
+    setState({ symbol: stockSymbol, quote: null, error: false });
+    fetchQuote(stockSymbol)
+      .then((quote) => {
+        if (active) setState({ symbol: stockSymbol, quote, error: false });
+      })
+      .catch(() => {
+        if (active) setState({ symbol: stockSymbol, quote: null, error: true });
+      });
+    return () => { active = false; };
   }, [stockSymbol]);
 
   const addStock = async () => {
     try {
-      // const res = await axios.put('http://localhost:5000/api/profile/education', formData);
       await axios.put("/api/users/stocks", { stockSymbol });
       dispatch(loadUser());
     } catch (error) {
       console.error(error);
     }
   };
+  const quote = state.symbol === stockSymbol ? state.quote : null;
+  const change = isNumber(quote?.dp) ? quote.dp : null;
+  const inWatchlist = currentUser?.user?.stocks?.some((stock) => stock.stockSymbol === stockSymbol);
+  const hasRange = isNumber(quote?.l) && isNumber(quote?.h) && isNumber(quote?.c)
+    && quote.h > quote.l && quote.c >= quote.l && quote.c <= quote.h;
+  const rangePosition = hasRange ? (quote.c - quote.l) / (quote.h - quote.l) * 100 : null;
+
   return (
-    <div className="rounded-md relative p-8 border-2 border-neutral-200">
-      <div className="flex gap-2">
-        <h1 className="md:4xl xl:text-5xl text-2xl">
-          {quote?.c ? quote.c.toFixed(2) : ""}
-        </h1>
-        <br></br>
-        <button
-          className={`${
-            quote?.dp > 0
-              ? "bg-green-500 text-white"
-              : "bg-red-600 text-white"
-          } rounded-md p-1`}
-        >
-          <h4>
-            {quote?.dp != null ? `${quote.dp.toFixed(2)}%` : ""}
-          </h4>
-        </button>
-        {
-          currentUser?.isAuthenticated && (
-            currentUser?.user?.stocks?.some(stock=>stock.stockSymbol===stockSymbol) ?
-        <button
-          onClick={() => {
-            addStock();
-          }}
-          style={{ padding: "15px",borderRadius:'10px',backgroundColor: "red",color:'black',display:'flex' }}
-          className="mx-auto"
-        >
-         <MdRemove style={{marginTop:'5px'}}/> Remove from Watchlist
-        </button>
-        : <button
-        onClick={() => {
-          addStock();
-        }}
-        style={{ padding: "15px",borderRadius:'10px',backgroundColor: "#76d18f",color:'black',display:'flex' }}
-        className="mx-auto"
-      >
-       <MdAdd style={{marginTop:'5px'}}/> Add to watchlist
-      </button>)
-}
+    <section className="quote-card" aria-label={`${stockSymbol} quote`}>
+      <div className="quote-primary">
+        <div className="quote-label"><FiActivity aria-hidden="true" /> Current price</div>
+        <div className="quote-price-row">
+          <strong className="quote-price">{formatPrice(quote?.c)}</strong>
+          {change !== null && (
+            <span className={`quote-change ${change < 0 ? "is-negative" : ""}`}>
+              {change < 0 ? <FiArrowDownRight aria-hidden="true" /> : <FiArrowUpRight aria-hidden="true" />}
+              {change > 0 ? "+" : ""}{change.toFixed(2)}%
+            </span>
+          )}
+        </div>
+        <p className="quote-caption">Latest quote for {stockSymbol} · change vs previous close</p>
+        {state.error && state.symbol === stockSymbol && (
+          <p role="alert" className="quote-error">Stock data is unavailable. Check your Finnhub configuration and subscription.</p>
+        )}
       </div>
-      {/* <h3 className="flex"><FcBarChart className="my-auto"/>  {quote['Global Quote'] && quote['Global Quote']['06. volume']}</h3> */}
-      {stockDataUnavailable && (
-        <p role="alert" className="mt-3 text-center">
-          Stock data is unavailable. Check your Finnhub configuration and subscription.
-        </p>
+      <div className="quote-range">
+        <div className="quote-range-heading"><span>Day's range</span><FiActivity aria-hidden="true" /></div>
+        <div className="quote-range-values"><span>{formatPrice(quote?.l)}</span><span>{formatPrice(quote?.h)}</span></div>
+        <div className="quote-range-track" aria-hidden="true">
+          {rangePosition !== null && <span className="quote-range-indicator" style={{ left: `${rangePosition}%` }} />}
+        </div>
+        <div className="quote-range-caption"><span>Low</span><span>High</span></div>
+      </div>
+      {currentUser?.isAuthenticated && (
+        <button type="button" className="watchlist-action" onClick={addStock}>
+          {inWatchlist ? <MdRemove aria-hidden="true" /> : <MdAdd aria-hidden="true" />}
+          {inWatchlist ? "Remove from Watchlist" : "Add to watchlist"}
+        </button>
       )}
-    </div>
+    </section>
   );
 }
 
-Overview.propTypes = {
-  auth: PropTypes.object.isRequired,
-};
-
-const mapStateToProps = (state) => ({
-  auth: state.auth,
-});
+const mapStateToProps = (state) => ({ auth: state.auth });
 export default connect(mapStateToProps, {})(Overview);

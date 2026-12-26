@@ -1,5 +1,5 @@
 import React from "react";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { Dashboard } from "./Dashboard";
 import StockContext from "./context/StockContext";
 
@@ -34,4 +34,12 @@ test("keeps the watchlist available when signed in", () => {
   expect(screen.getByRole("button", { name: "Watchlist" })).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Login" })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Sign Up" })).not.toBeInTheDocument();
+});
+
+test("highlights the selected stock section", () => {
+  renderDashboard(false);
+  expect(screen.getByRole("button", { name: "Chart" })).toHaveAttribute("aria-current", "page");
+  fireEvent.click(screen.getByRole("button", { name: "News" }));
+  expect(screen.getByRole("button", { name: "News" })).toHaveAttribute("aria-current", "page");
+  expect(screen.getByRole("button", { name: "Chart" })).not.toHaveAttribute("aria-current");
 });

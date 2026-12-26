@@ -27,14 +27,39 @@ test("shows Alpha Vantage candles and calendar-based range filters", async () =>
   await waitFor(() => expect(fetchChartEvents).toHaveBeenCalledTimes(1));
   await screen.findByText(/No available events/);
   expect(screen.getByText(/latest 100 trading days/)).toBeInTheDocument();
+  expect(screen.getByText("Range change").nextSibling).toHaveTextContent("+200.00%");
+  expect(screen.getByText("Range high").nextSibling).toHaveTextContent("4.00");
+  expect(screen.getByText("Range low").nextSibling).toHaveTextContent("0.00");
   fireEvent.click(screen.getByText("1W"));
   expect(screen.getByTestId("chart")).toHaveTextContent("2 candles");
+  expect(screen.getByText("Range change").nextSibling).toHaveTextContent("+50.00%");
+  expect(screen.getByRole("button", { name: "1W" })).toHaveAttribute("aria-pressed", "true");
 });
 
 test("shows a clear error if chart data is unavailable", async () => {
   fetchHistoricalData.mockRejectedValue(new Error("quota"));
   render(<StockContext.Provider value={{ stockSymbol: "AAPL" }}><Chart /></StockContext.Provider>);
   expect(await screen.findByRole("alert")).toHaveTextContent("Alpha Vantage");
+});
+
+test("shows a negative range change and avoids division by zero", async () => {
+  fetchHistoricalData.mockResolvedValue({
+    s: "ok", t: [1736121600, 1736208000], o: [1, 1], h: [3, 2], l: [0, 0], c: [2, 1],
+  });
+  const { unmount } = render(<StockContext.Provider value={{ stockSymbol: "AAPL" }}><Chart /></StockContext.Provider>);
+  expect(await screen.findByText("Range change")).toBeInTheDocument();
+  await waitFor(() => expect(fetchChartEvents).toHaveBeenCalledTimes(1));
+  await screen.findByText(/No available events/);
+  expect(screen.getByText("Range change").nextSibling).toHaveTextContent("-50.00%");
+  unmount();
+  fetchHistoricalData.mockResolvedValue({
+    s: "ok", t: [1736121600, 1736208000], o: [0, 1], h: [1, 2], l: [0, 0], c: [0, 1],
+  });
+  render(<StockContext.Provider value={{ stockSymbol: "AAPL" }}><Chart /></StockContext.Provider>);
+  expect(await screen.findByText("Range change")).toBeInTheDocument();
+  await waitFor(() => expect(fetchChartEvents).toHaveBeenCalledTimes(2));
+  await screen.findByText(/No available events/);
+  expect(screen.getByText("Range change").nextSibling).toHaveTextContent("—");
 });
 
 test("groups events on the next trading candle and supports marker and type selection", async () => {
