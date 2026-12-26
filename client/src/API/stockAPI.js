@@ -60,6 +60,7 @@ export const fetchChartEvents = async (stockSymbol, from, to) => {
     { type: "insider", url: `${company}/insider-transactions`, field: "data" },
     { type: "dividend", url: `${company}/dividends` },
     { type: "earnings", url: `/api/stocks/${encodeURIComponent(stockSymbol)}/earnings`, undated: true },
+    { type: "filings", url: `${company}/filings`, undated: true },
   ];
   return Promise.all(sources.map(async ({ type, url, field, undated }) => {
     try {
