@@ -40,6 +40,7 @@ class AlphaVantageServiceTest {
     @BeforeEach
     void reset() {
         caches.getCache("alphaDailyHistory").clear();
+        caches.getCache("alphaEarnings").clear();
         server.reset();
     }
 
@@ -89,6 +90,49 @@ class AlphaVantageServiceTest {
                         MediaType.APPLICATION_JSON));
         assertEquals(502, assertThrows(ResponseStatusException.class,
                 () -> service.dailyHistory("AAPL")).getStatusCode().value());
+        server.verify();
+    }
+
+    @Test
+    void fetchesAndCachesQuarterlyEarningsBySymbol() {
+        server.expect(once(), requestTo(containsString("function=EARNINGS")))
+                .andExpect(requestTo(containsString("symbol=AAPL")))
+                .andRespond(withSuccess("""
+                        {"symbol":"AAPL","quarterlyEarnings":[
+                          {"fiscalDateEnding":"2024-12-31","reportedDate":"2025-01-30",
+                           "reportedEPS":"2.40","estimatedEPS":"2.35","surprise":"0.05"}
+                        ]}
+                        """, MediaType.APPLICATION_JSON));
+        assertEquals("2025-01-30", service.earnings("AAPL").get(0).path("reportedDate").asText());
+        assertEquals("2.40", service.earnings("AAPL").get(0).path("reportedEPS").asText());
+        server.verify();
+    }
+
+    @Test
+    void rejectsMalformedOrMismatchedEarningsWithoutCaching() {
+        server.expect(once(), requestTo(containsString("function=EARNINGS")))
+                .andRespond(withSuccess("{\"symbol\":\"AAPL\"}", MediaType.APPLICATION_JSON));
+        server.expect(once(), requestTo(containsString("function=EARNINGS")))
+                .andRespond(withSuccess("{\"symbol\":\"MSFT\",\"quarterlyEarnings\":[]}", MediaType.APPLICATION_JSON));
+        server.expect(once(), requestTo(containsString("function=EARNINGS")))
+                .andRespond(withSuccess("{\"symbol\":\"AAPL\",\"quarterlyEarnings\":[]}", MediaType.APPLICATION_JSON));
+        assertEquals(502, assertThrows(ResponseStatusException.class,
+                () -> service.earnings("AAPL")).getStatusCode().value());
+        assertEquals(502, assertThrows(ResponseStatusException.class,
+                () -> service.earnings("AAPL")).getStatusCode().value());
+        assertEquals(0, service.earnings("AAPL").size());
+        server.verify();
+    }
+
+    @Test
+    void earningsProviderErrorsAreNotCached() {
+        server.expect(once(), requestTo(containsString("function=EARNINGS")))
+                .andRespond(withSuccess("{\"Information\":\"quota reached\"}", MediaType.APPLICATION_JSON));
+        server.expect(once(), requestTo(containsString("function=EARNINGS")))
+                .andRespond(withSuccess("{\"symbol\":\"AAPL\",\"quarterlyEarnings\":[]}", MediaType.APPLICATION_JSON));
+        assertEquals(503, assertThrows(ResponseStatusException.class,
+                () -> service.earnings("AAPL")).getStatusCode().value());
+        assertEquals(0, service.earnings("AAPL").size());
         server.verify();
     }
 
