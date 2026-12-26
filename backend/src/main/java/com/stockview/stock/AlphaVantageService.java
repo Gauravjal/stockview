@@ -38,43 +38,7 @@ public class AlphaVantageService {
 
     @Cacheable(cacheNames = "alphaDailyHistory", sync = true)
     public List<DailyCandle> dailyHistory(String symbol) {
-        if (apiKey.isBlank()) {
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
-                    "Alpha Vantage API key is not configured");
-        }
-        JsonNode response;
-        try {
-            var uri = UriComponentsBuilder.fromUriString(baseUrl)
-                    .queryParam("function", "TIME_SERIES_DAILY")
-                    .queryParam("symbol", symbol)
-                    .queryParam("outputsize", "compact")
-                    .queryParam("apikey", apiKey)
-                    .build().encode().toUri();
-            response = restClient.get().uri(uri).retrieve().body(JsonNode.class);
-        } catch (RestClientResponseException exception) {
-            if (exception.getStatusCode().value() == 429) {
-                throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
-                        "Alpha Vantage rate limit reached. Try again later.");
-            }
-            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
-                    "Alpha Vantage request failed");
-        } catch (ResourceAccessException exception) {
-            throw new ResponseStatusException(HttpStatus.GATEWAY_TIMEOUT,
-                    "Alpha Vantage is unavailable");
-        } catch (RestClientException exception) {
-            throw invalidResponse();
-        }
-        if (response == null || !response.isObject()) {
-            throw invalidResponse();
-        }
-        if (response.has("Note") || response.has("Information")) {
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
-                    "Alpha Vantage could not provide chart data. Check your API key, quota, and subscription.");
-        }
-        if (response.has("Error Message")) {
-            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
-                    "Alpha Vantage could not find chart data for this symbol");
-        }
+        JsonNode response = request(symbol, "TIME_SERIES_DAILY", true);
         JsonNode series = response.path("Time Series (Daily)");
         if (!series.isObject() || series.isEmpty()) throw invalidResponse();
         List<DailyCandle> candles = new ArrayList<>();
@@ -93,6 +57,57 @@ public class AlphaVantageService {
         }
         candles.sort(Comparator.comparing(DailyCandle::date));
         return List.copyOf(candles);
+    }
+
+    @Cacheable(cacheNames = "alphaEarnings", sync = true)
+    public JsonNode earnings(String symbol) {
+        JsonNode response = request(symbol, "EARNINGS", false);
+        if (!response.path("symbol").isTextual()
+                || !response.path("symbol").asText().equalsIgnoreCase(symbol)
+                || !response.path("quarterlyEarnings").isArray()) {
+            throw invalidResponse();
+        }
+        return response.path("quarterlyEarnings");
+    }
+
+    private JsonNode request(String symbol, String function, boolean compact) {
+        if (apiKey.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "Alpha Vantage API key is not configured");
+        }
+        JsonNode response;
+        try {
+            var uri = UriComponentsBuilder.fromUriString(baseUrl)
+                    .queryParam("function", function)
+                    .queryParam("symbol", symbol);
+            if (compact) uri.queryParam("outputsize", "compact");
+            response = restClient.get().uri(uri.queryParam("apikey", apiKey)
+                    .build().encode().toUri()).retrieve().body(JsonNode.class);
+        } catch (RestClientResponseException exception) {
+            if (exception.getStatusCode().value() == 429) {
+                throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
+                        "Alpha Vantage rate limit reached. Try again later.");
+            }
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
+                    "Alpha Vantage request failed");
+        } catch (ResourceAccessException exception) {
+            throw new ResponseStatusException(HttpStatus.GATEWAY_TIMEOUT,
+                    "Alpha Vantage is unavailable");
+        } catch (RestClientException exception) {
+            throw invalidResponse();
+        }
+        if (response == null || !response.isObject()) {
+            throw invalidResponse();
+        }
+        if (response.has("Note") || response.has("Information")) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "Alpha Vantage could not provide data. Check your API key, quota, and subscription.");
+        }
+        if (response.has("Error Message")) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
+                    "Alpha Vantage could not find data for this symbol");
+        }
+        return response;
     }
 
     public JsonNode toCandleResponse(List<DailyCandle> history, LocalDate from, LocalDate to) {
@@ -127,7 +142,7 @@ public class AlphaVantageService {
 
     private ResponseStatusException invalidResponse() {
         return new ResponseStatusException(HttpStatus.BAD_GATEWAY,
-                "Alpha Vantage returned invalid chart data");
+                "Alpha Vantage returned invalid data");
     }
 
     public record DailyCandle(LocalDate date, double open, double high, double low,
