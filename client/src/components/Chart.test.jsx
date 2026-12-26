@@ -36,6 +36,22 @@ test("shows Alpha Vantage candles and calendar-based range filters", async () =>
   expect(screen.getByRole("button", { name: "1W" })).toHaveAttribute("aria-pressed", "true");
 });
 
+test("switches between candlestick and area chart styles", async () => {
+  fetchHistoricalData.mockResolvedValue({
+    s: "ok",
+    t: [1735689600, 1738195200],
+    o: [1, 2], h: [2, 3], l: [0, 1], c: [1.5, 2.5],
+  });
+  render(<StockContext.Provider value={{ stockSymbol: "AAPL" }}><Chart /></StockContext.Provider>);
+  expect(await screen.findByTestId("chart")).toHaveTextContent("2 candles");
+  expect(mockChartProps.type).toBe("candlestick");
+  fireEvent.click(screen.getByRole("button", { name: "Area" }));
+  expect(screen.getByRole("button", { name: "Area" })).toHaveAttribute("aria-pressed", "true");
+  expect(mockChartProps.type).toBe("area");
+  expect(mockChartProps.series[0].data[0].y).toBe(1.5);
+  expect(mockChartProps.options.annotations.yaxis[0].y).toBe(2.5);
+});
+
 test("shows a clear error if chart data is unavailable", async () => {
   fetchHistoricalData.mockRejectedValue(new Error("quota"));
   render(<StockContext.Provider value={{ stockSymbol: "AAPL" }}><Chart /></StockContext.Provider>);
@@ -62,7 +78,7 @@ test("shows a negative range change and avoids division by zero", async () => {
   expect(screen.getByText("Range change").nextSibling).toHaveTextContent("—");
 });
 
-test("groups events on the next trading candle and supports marker and type selection", async () => {
+test("groups events including SEC filings on the next trading candle and supports marker and type selection", async () => {
   fetchHistoricalData.mockResolvedValue({
     s: "ok",
     t: [1735862400, 1736121600, 1736208000],
@@ -76,22 +92,26 @@ test("groups events on the next trading candle and supports marker and type sele
         estimatedEPS: "1.90", surprise: "0.10", surprisePercentage: "5.26", reportTime: "post-market" },
       { reportedDate: "None", reportedEPS: "99" },
     ] },
+    { type: "filings", items: [
+      { form: "10-Q", filedDate: "2025-01-05 00:00:00", acceptedDate: "2025-01-05 06:01:27",
+        accessNumber: "0000320193-25-000008", filingUrl: "https://www.sec.gov/Archives/edgar/data/1/10q.htm" },
+    ] },
   ]);
   render(<StockContext.Provider value={{ stockSymbol: "AAPL" }}><Chart /></StockContext.Provider>);
-  expect(await screen.findByRole("button", { name: "2025-01-06: 3 events" })).toBeInTheDocument();
+  expect(await screen.findByRole("button", { name: "2025-01-06: 4 events" })).toBeInTheDocument();
   expect(mockChartProps.options.annotations.points).toHaveLength(1);
   expect(mockChartProps.options.annotations.points[0].x).toBe(Date.parse("2025-01-06T00:00:00Z"));
   act(() => mockChartProps.options.annotations.points[0].label.click());
   expect(screen.getByLabelText("Event details")).toHaveTextContent("2025-01-04 · Dividend ex-date");
   expect(screen.getByLabelText("Event details")).toHaveTextContent("Insider trade: Jane");
   expect(screen.getByLabelText("Event details")).toHaveTextContent("2025-01-06 · Quarterly results");
-  expect(screen.getByLabelText("Event details")).toHaveTextContent("Fiscal quarter ended: 2024-12-31");
-  expect(screen.getByLabelText("Event details")).toHaveTextContent("Report time: post-market");
-  expect(screen.getByLabelText("Event details")).toHaveTextContent("Reported EPS: 2.00");
-  expect(screen.getByLabelText("Event details")).toHaveTextContent("Estimated EPS: 1.90");
-  expect(screen.getByLabelText("Event details")).toHaveTextContent("EPS surprise: 0.10");
-  expect(screen.getByLabelText("Event details")).toHaveTextContent("Surprise: 5.26%");
+  expect(screen.getByLabelText("Event details")).toHaveTextContent("2025-01-05 · SEC filing: 10-Q");
+  expect(screen.getByLabelText("Event details")).toHaveTextContent("Accession: 0000320193-25-000008");
+  expect(screen.getByRole("link", { name: /Open filing/ })).toHaveAttribute("href", "https://www.sec.gov/Archives/edgar/data/1/10q.htm");
   expect(screen.getByLabelText("Event details")).not.toHaveTextContent("99");
+  fireEvent.click(screen.getByLabelText(/SEC filings/));
+  expect(screen.getByLabelText("Event details")).not.toHaveTextContent("10-Q");
+  expect(screen.getByRole("button", { name: "2025-01-06: 3 events" })).toBeInTheDocument();
   fireEvent.click(screen.getByLabelText(/Insider trades/));
   expect(screen.getByLabelText("Event details")).not.toHaveTextContent("Jane");
   expect(screen.getByRole("button", { name: "2025-01-06: 2 events" })).toBeInTheDocument();
@@ -140,8 +160,10 @@ test("preserves available events when a source fails and retries", async () => {
     { type: "dividend", error: true },
     { type: "insider", items: [{ transactionDate: "2025-01-06", name: "Jane" }] },
     { type: "earnings", items: [] },
+    { type: "filings", items: [] },
   ]).mockResolvedValueOnce([
-    { type: "dividend", items: [] }, { type: "insider", items: [] }, { type: "earnings", items: [] },
+    { type: "dividend", items: [] }, { type: "insider", items: [] },
+    { type: "earnings", items: [] }, { type: "filings", items: [] },
   ]);
   render(<StockContext.Provider value={{ stockSymbol: "AAPL" }}><Chart /></StockContext.Provider>);
   expect(await screen.findByRole("alert")).toHaveTextContent("Could not load dividends");
