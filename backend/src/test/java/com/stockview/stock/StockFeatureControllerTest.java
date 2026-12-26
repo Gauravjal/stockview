@@ -48,6 +48,7 @@ class StockFeatureControllerTest {
     @CsvSource({
             "insider-sentiment, /stock/insider-sentiment",
             "insider-transactions, /stock/insider-transactions",
+            "dividends, /stock/dividend",
             "lobbying, /stock/lobbying",
             "government-spending, /stock/usa-spending",
             "patents, /stock/uspto-patent",
