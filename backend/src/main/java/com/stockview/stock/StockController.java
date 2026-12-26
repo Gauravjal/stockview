@@ -68,4 +68,9 @@ public class StockController {
         }
         return stockDataService.news(symbol.toUpperCase(), start, end);
     }
+
+    @GetMapping("/{symbol}/earnings")
+    public JsonNode earnings(@PathVariable @Pattern(regexp = SYMBOL_PATTERN) String symbol) {
+        return alphaVantageService.earnings(symbol.toUpperCase(java.util.Locale.ROOT));
+    }
 }
