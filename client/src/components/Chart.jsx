@@ -4,10 +4,33 @@ import ReactApexChart from "react-apexcharts";
 import { fetchChartEvents, fetchHistoricalData } from "../API/stockAPI";
 
 const EVENT_TYPES = {
-  dividend: { label: "Dividends", marker: "D", color: "#2563eb" },
-  insider: { label: "Insider trades", marker: "I", color: "#9333ea" },
-  earnings: { label: "Results", marker: "R", color: "#d97706" },
+  dividend: { label: "Dividends", shortLabel: "Dividend", marker: "D", color: "#2563eb", softBg: "#eff6ff" },
+  insider: { label: "Insider trades", shortLabel: "Insider", marker: "I", color: "#9333ea", softBg: "#faf5ff" },
+  earnings: { label: "Results", shortLabel: "Earnings", marker: "R", color: "#d97706", softBg: "#fffbeb" },
+  filings: { label: "SEC filings", shortLabel: "SEC Filing", marker: "F", color: "#0f766e", softBg: "#f0fdfa" },
 };
+
+function escapeHtml(value) {
+  return String(value)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function normalizeDate(value) {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  const match = trimmed.match(/^(\d{4}-\d{2}-\d{2})/);
+  return match ? match[1] : null;
+}
+
+function safeUrl(value) {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  return /^https?:\/\//i.test(trimmed) ? trimmed : null;
+}
 
 function earningsValue(value) {
   if ((typeof value !== "string" && typeof value !== "number") || String(value).trim() === "") return null;
@@ -15,10 +38,28 @@ function earningsValue(value) {
   return Number.isFinite(parsed) ? String(value) : null;
 }
 
+function formatPrice(value) {
+  return Number.isFinite(value)
+    ? new Intl.NumberFormat(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value)
+    : "—";
+}
+
+function formatTooltipDate(timestamp) {
+  const date = new Date(timestamp);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleDateString(undefined, {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+}
+
 function eventDetails(type, item) {
   if (type === "dividend") {
     return {
-      date: item.exDate,
+      date: normalizeDate(item.exDate),
       title: "Dividend ex-date",
       details: [
         item.amount != null && `Amount: ${item.amount}${item.currency ? ` ${item.currency}` : ""}`,
@@ -28,7 +69,7 @@ function eventDetails(type, item) {
   }
   if (type === "insider") {
     return {
-      date: item.transactionDate,
+      date: normalizeDate(item.transactionDate),
       title: item.name ? `Insider trade: ${item.name}` : "Insider trade",
       details: [
         item.change != null && `Shares changed: ${item.change}`,
@@ -37,12 +78,24 @@ function eventDetails(type, item) {
       ].filter(Boolean),
     };
   }
+  if (type === "filings") {
+    return {
+      date: normalizeDate(item.filedDate) || normalizeDate(item.acceptedDate),
+      title: item.form ? `SEC filing: ${item.form}` : "SEC filing",
+      details: [
+        item.acceptedDate && `Accepted: ${item.acceptedDate}`,
+        item.accessNumber && `Accession: ${item.accessNumber}`,
+      ].filter(Boolean),
+      link: safeUrl(item.filingUrl) || safeUrl(item.reportUrl),
+      linkLabel: "Open filing ↗",
+    };
+  }
   const actual = earningsValue(item.reportedEPS);
   const estimate = earningsValue(item.estimatedEPS);
   const surprise = earningsValue(item.surprise);
   const percentage = earningsValue(item.surprisePercentage);
   return {
-    date: item.reportedDate,
+    date: normalizeDate(item.reportedDate),
     title: "Quarterly results",
     details: [
       item.fiscalDateEnding && `Fiscal quarter ended: ${item.fiscalDateEnding}`,
@@ -78,10 +131,11 @@ function Chart() {
   const { stockSymbol } = useContext(StockContext);
   const [chart, setChart] = useState({ symbol: "", data: [], loading: true, error: false });
   const [eventState, setEventState] = useState({ loading: false, results: [] });
-  const [enabled, setEnabled] = useState({ dividend: true, insider: true, earnings: true });
+  const [enabled, setEnabled] = useState({ dividend: true, insider: true, earnings: true, filings: true });
   const [selectedDate, setSelectedDate] = useState(null);
   const [eventRetry, setEventRetry] = useState(0);
   const [interval, setInterval] = useState(365);
+  const [chartType, setChartType] = useState("candlestick");
 
   useEffect(() => {
     let active = true;
@@ -132,37 +186,192 @@ function Chart() {
   const lastClose = visibleCandles[visibleCandles.length - 1]?.y[3];
   const periodChange = Number.isFinite(firstClose) && firstClose !== 0 && Number.isFinite(lastClose)
     ? ((lastClose - firstClose) / firstClose) * 100 : null;
+  const isNegative = periodChange !== null && periodChange < 0;
+  const trendColor = isNegative ? "#e11d48" : "#059669";
   const highs = visibleCandles.map((candle) => candle.y[1]).filter(Number.isFinite);
   const lows = visibleCandles.map((candle) => candle.y[2]).filter(Number.isFinite);
-  const price = (value) => Number.isFinite(value)
-    ? new Intl.NumberFormat(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value) : "—";
   const grouped = data.length ? groupEvents(eventState.results, data) : new Map();
   const visibleGroups = visibleCandles.map((candle) => ({
     candle,
     events: (grouped.get(candle.x) || []).filter((event) => enabled[event.type]),
   })).filter((group) => group.events.length);
+  const visibleGroupByTime = new Map(
+    visibleGroups.map((group) => [new Date(group.candle.x).getTime(), group.events])
+  );
   const selected = visibleGroups.find(({ candle }) => candle.x === selectedDate);
   const failed = eventState.results.filter((result) => result.error);
+
+  const series = chartType === "area"
+    ? [{ name: stockSymbol, data: visibleCandles.map((candle) => ({ x: candle.x, y: candle.y[3] })) }]
+    : [{ name: stockSymbol, data: visibleCandles }];
+
   const options = {
-    chart: { type: "candlestick", height: 350, fontFamily: "inherit", toolbar: { show: false }, animations: { enabled: false } },
-    plotOptions: { candlestick: { colors: { upward: "#059669", downward: "#e05268" } } },
-    grid: { borderColor: "#eaf0ee", strokeDashArray: 4 },
-    xaxis: { type: "datetime", axisBorder: { show: false }, axisTicks: { show: false }, labels: { style: { colors: "#82918d" } } },
-    yaxis: { tooltip: { enabled: true }, labels: { style: { colors: "#82918d" } } },
+    chart: {
+      type: chartType,
+      height: 430,
+      fontFamily: "inherit",
+      toolbar: { show: false },
+      zoom: { enabled: false },
+      animations: { enabled: false },
+      background: "transparent",
+    },
+    colors: [trendColor],
+    stroke: chartType === "area"
+      ? { curve: "smooth", width: 2.5, colors: [trendColor] }
+      : { width: 1.5 },
+    fill: chartType === "area"
+      ? {
+          type: "gradient",
+          gradient: {
+            shadeIntensity: 1,
+            opacityFrom: 0.28,
+            opacityTo: 0.02,
+            stops: [0, 95, 100],
+          },
+        }
+      : { opacity: 1 },
+    plotOptions: {
+      candlestick: {
+        wick: { useFillColor: true },
+        colors: { upward: "#059669", downward: "#e11d48" },
+      },
+    },
+    grid: {
+      borderColor: "#eef3ef",
+      strokeDashArray: 4,
+      xaxis: { lines: { show: false } },
+      yaxis: { lines: { show: true } },
+      padding: { left: 10, right: 16, top: 8, bottom: 4 },
+    },
+    xaxis: {
+      type: "datetime",
+      axisBorder: { show: false },
+      axisTicks: { show: false },
+      crosshairs: {
+        show: true,
+        stroke: { color: "#94a3b8", width: 1, dashArray: 4 },
+      },
+      tooltip: { enabled: false },
+      labels: {
+        datetimeUTC: true,
+        format: interval <= 30 ? "dd MMM" : "MMM yy",
+        style: { colors: "#7c9186", fontSize: "11px", fontWeight: 600 },
+      },
+    },
+    yaxis: {
+      opposite: true,
+      tooltip: { enabled: true },
+      crosshairs: {
+        show: true,
+        stroke: { color: "#94a3b8", width: 1, dashArray: 4 },
+      },
+      labels: {
+        formatter: (value) => (Number.isFinite(value) ? formatPrice(value) : ""),
+        style: { colors: "#7c9186", fontSize: "11px", fontWeight: 600 },
+      },
+    },
+    tooltip: {
+      shared: false,
+      theme: "light",
+      custom: ({ dataPointIndex }) => {
+        const candle = visibleCandles[dataPointIndex];
+        if (!candle) return "";
+        const [open, high, low, close] = candle.y;
+        const ts = new Date(candle.x).getTime();
+        const dayChange = Number.isFinite(open) && open !== 0 && Number.isFinite(close)
+          ? ((close - open) / open) * 100
+          : null;
+        const dayColor = dayChange !== null && dayChange < 0 ? "#e11d48" : "#059669";
+        const dayBg = dayChange !== null && dayChange < 0 ? "#fff1f2" : "#ecfdf5";
+        const events = visibleGroupByTime.get(ts) || [];
+        const eventsHtml = events.length
+          ? `<div class="chart-tooltip-events">${events
+              .slice(0, 3)
+              .map(
+                (event) =>
+                  `<span class="chart-tooltip-pill" style="color:${EVENT_TYPES[event.type].color};background:${EVENT_TYPES[event.type].softBg}">${escapeHtml(event.title)}</span>`
+              )
+              .join("")}${events.length > 3 ? `<span class="chart-tooltip-more">+${events.length - 3} more</span>` : ""}</div>`
+          : "";
+
+        return `
+          <div class="chart-tooltip">
+            <div class="chart-tooltip-header">
+              <span class="chart-tooltip-date">${escapeHtml(formatTooltipDate(ts))}</span>
+              ${
+                dayChange !== null
+                  ? `<span class="chart-tooltip-change" style="color:${dayColor};background:${dayBg}">${dayChange > 0 ? "+" : ""}${dayChange.toFixed(2)}%</span>`
+                  : ""
+              }
+            </div>
+            ${
+              chartType === "area"
+                ? `<div class="chart-tooltip-single"><span>Close</span><strong>${formatPrice(close)}</strong></div>`
+                : `<div class="chart-tooltip-grid">
+                    <div><span>Open</span><strong>${formatPrice(open)}</strong></div>
+                    <div><span>High</span><strong>${formatPrice(high)}</strong></div>
+                    <div><span>Low</span><strong>${formatPrice(low)}</strong></div>
+                    <div><span>Close</span><strong>${formatPrice(close)}</strong></div>
+                  </div>`
+            }
+            ${eventsHtml}
+          </div>
+        `;
+      },
+    },
     annotations: {
-      points: visibleGroups.map(({ candle, events }) => ({
-        x: new Date(candle.x).getTime(),
-        y: candle.y[2],
-        marker: { size: 5, fillColor: EVENT_TYPES[events[0].type].color, strokeColor: "#fff" },
-        click: () => setSelectedDate(candle.x),
-        label: {
-          text: events.length > 1 ? String(events.length) : EVENT_TYPES[events[0].type].marker,
-          borderColor: EVENT_TYPES[events[0].type].color,
-          offsetY: 18,
-          style: { background: EVENT_TYPES[events[0].type].color, color: "#fff" },
+      yaxis: Number.isFinite(lastClose)
+        ? [
+            {
+              y: lastClose,
+              borderColor: trendColor,
+              strokeDashArray: 4,
+              opacity: 0.65,
+              label: {
+                text: formatPrice(lastClose),
+                position: "right",
+                borderColor: trendColor,
+                style: {
+                  background: trendColor,
+                  color: "#ffffff",
+                  fontSize: "10px",
+                  fontWeight: 700,
+                  padding: { left: 6, right: 6, top: 3, bottom: 3 },
+                },
+              },
+            },
+          ]
+        : [],
+      points: visibleGroups.map(({ candle, events }) => {
+        const primary = EVENT_TYPES[events[0].type];
+        const anchorY = chartType === "area" ? candle.y[3] : candle.y[2];
+        return {
+          x: new Date(candle.x).getTime(),
+          y: anchorY,
+          marker: {
+            size: 5,
+            fillColor: primary.color,
+            strokeColor: "#fff",
+            strokeWidth: 2,
+          },
           click: () => setSelectedDate(candle.x),
-        },
-      })),
+          label: {
+            text: events.length > 1 ? String(events.length) : primary.marker,
+            borderColor: "#ffffff",
+            borderWidth: 1.5,
+            borderRadius: 99,
+            offsetY: 20,
+            padding: { left: 6, right: 6, top: 3, bottom: 3 },
+            style: {
+              background: primary.color,
+              color: "#fff",
+              fontSize: "10px",
+              fontWeight: 800,
+            },
+            click: () => setSelectedDate(candle.x),
+          },
+        };
+      }),
     },
   };
   const ranges = [["1W", 7], ["1M", 30], ["3M", 90], ["Latest", 365]];
@@ -181,29 +390,49 @@ function Chart() {
             <div>
               <p className="section-eyebrow">Market performance</p>
               <h2>Price history <span className="chart-heading-symbol">{stockSymbol}</span></h2>
-              <p>Daily candlesticks &amp; company events</p>
+              <p>Daily {chartType === "area" ? "closing trend" : "candlesticks"}, company events &amp; SEC filings</p>
             </div>
-            <div className="chart-ranges" aria-label="Chart range">
-              {ranges.map(([label, days]) => (
-                <button key={label} type="button" className={interval === days ? "is-active" : ""}
-                  aria-pressed={interval === days} onClick={() => setInterval(days)}>{label}</button>
-              ))}
+            <div className="chart-toolbar">
+              <div className="chart-mode-toggle" role="group" aria-label="Chart type">
+                <button
+                  type="button"
+                  className={chartType === "candlestick" ? "is-active" : ""}
+                  aria-pressed={chartType === "candlestick"}
+                  onClick={() => setChartType("candlestick")}
+                >
+                  Candles
+                </button>
+                <button
+                  type="button"
+                  className={chartType === "area" ? "is-active" : ""}
+                  aria-pressed={chartType === "area"}
+                  onClick={() => setChartType("area")}
+                >
+                  Area
+                </button>
+              </div>
+              <div className="chart-ranges" aria-label="Chart range">
+                {ranges.map(([label, days]) => (
+                  <button key={label} type="button" className={interval === days ? "is-active" : ""}
+                    aria-pressed={interval === days} onClick={() => setInterval(days)}>{label}</button>
+                ))}
+              </div>
             </div>
           </div>
           <dl className="chart-stats">
-            <div><dt>Latest close</dt><dd>{price(lastClose)}</dd></div>
+            <div><dt>Latest close</dt><dd>{formatPrice(lastClose)}</dd></div>
             <div><dt>Range change</dt><dd className={periodChange === null ? "" : periodChange < 0 ? "stat-negative" : "stat-positive"}>
               {periodChange === null ? "—" : `${periodChange > 0 ? "+" : ""}${periodChange.toFixed(2)}%`}</dd></div>
-            <div><dt>Range high</dt><dd>{price(highs.length ? Math.max(...highs) : null)}</dd></div>
-            <div><dt>Range low</dt><dd>{price(lows.length ? Math.min(...lows) : null)}</dd></div>
+            <div><dt>Range high</dt><dd>{formatPrice(highs.length ? Math.max(...highs) : null)}</dd></div>
+            <div><dt>Range low</dt><dd>{formatPrice(lows.length ? Math.min(...lows) : null)}</dd></div>
           </dl>
           <div className="chart-controls">
             <fieldset className="event-filters">
               <legend>Events</legend>
               {Object.entries(EVENT_TYPES).map(([type, config]) => (
-                <label key={type} className="event-filter">
+                <label key={type} className={`event-filter ${enabled[type] ? "is-checked" : ""}`}>
                   <input type="checkbox" checked={enabled[type]} onChange={(event) => setEnabled({ ...enabled, [type]: event.target.checked })} />
-                  <span className="event-filter-marker" style={{ color: config.color, borderColor: config.color }}>{config.marker}</span> {config.label}
+                  <span className="event-filter-marker" style={{ color: config.color, borderColor: config.color, background: config.softBg }}>{config.marker}</span> {config.label}
                 </label>
               ))}
             </fieldset>
@@ -211,41 +440,81 @@ function Chart() {
           <p className="chart-hint">
             Range change compares the first and last close. Alpha Vantage free data includes the latest 100 trading days. Events on non-trading days appear on the next candle.
           </p>
-          {eventState.loading && <p role="status" className="px-3 text-sm text-slate-500">Loading events...</p>}
+          {eventState.loading && <p role="status" className="px-6 pb-2 text-sm text-slate-500">Loading events...</p>}
           {failed.length > 0 && (
-            <p role="alert" className="px-3 text-sm text-amber-700">
+            <p role="alert" className="px-6 pb-2 text-sm text-amber-700">
               Could not load {failed.map(({ type }) => EVENT_TYPES[type].label.toLowerCase()).join(", ")}. Provider coverage and subscription restrictions may apply.{" "}
               <button className="underline" onClick={() => setEventRetry((value) => value + 1)}>Retry events</button>
             </p>
           )}
           <div className="chart-plot">
-            <ReactApexChart options={options} series={[{ data: visibleCandles }]} type="candlestick" height={450} />
+            <ReactApexChart options={options} series={series} type={chartType} height={430} />
           </div>
           {visibleGroups.length > 0 ? (
-            <div className="space-y-3 px-3 pb-4">
+            <div className="chart-events-panel">
               <div className="flex flex-wrap gap-2" aria-label="Chart events">
-                {visibleGroups.map(({ candle, events }) => (
-                  <button key={candle.x} className="event-date"
-                    aria-pressed={selectedDate === candle.x} onClick={() => setSelectedDate(candle.x)}>
-                    {candle.x.slice(0, 10)}: {events.length} {events.length === 1 ? "event" : "events"}
-                  </button>
-                ))}
+                {visibleGroups.map(({ candle, events }) => {
+                  const primary = EVENT_TYPES[events[0].type];
+                  return (
+                    <button
+                      key={candle.x}
+                      type="button"
+                      className="event-date"
+                      aria-pressed={selectedDate === candle.x}
+                      onClick={() => setSelectedDate(candle.x)}
+                    >
+                      <span className="event-date-dot" style={{ background: primary.color }} aria-hidden="true" />
+                      {candle.x.slice(0, 10)}: {events.length} {events.length === 1 ? "event" : "events"}
+                    </button>
+                  );
+                })}
               </div>
               {selected && (
                 <section aria-label="Event details" className="event-details">
-                  {selected.events.map((event, index) => (
-                    <div key={`${event.type}-${index}`} className="py-1 text-sm">
-                      <p className="font-semibold">{event.date} · {event.title}</p>
-                      {event.details.map((detail) => <p key={detail} className="text-slate-600">{detail}</p>)}
-                    </div>
-                  ))}
+                  {selected.events.map((event, index) => {
+                    const meta = EVENT_TYPES[event.type];
+                    return (
+                      <div
+                        key={`${event.type}-${index}`}
+                        className="event-detail-card"
+                        style={{ borderLeftColor: meta.color }}
+                      >
+                        <div className="event-detail-head">
+                          <span
+                            className="event-badge"
+                            style={{ color: meta.color, background: meta.softBg }}
+                          >
+                            {meta.shortLabel}
+                          </span>
+                          <p className="font-semibold text-slate-800">{event.date} · {event.title}</p>
+                        </div>
+                        {event.details.length > 0 && (
+                          <div className="event-detail-meta">
+                            {event.details.map((detail) => (
+                              <span key={detail} className="text-slate-600">{detail}</span>
+                            ))}
+                          </div>
+                        )}
+                        {event.link && (
+                          <a
+                            className="event-detail-link"
+                            href={event.link}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            {event.linkLabel || "Open link ↗"}
+                          </a>
+                        )}
+                      </div>
+                    );
+                  })}
                 </section>
               )}
             </div>
           ) : !eventState.loading && (
-            <p className="px-3 pb-4 text-sm text-slate-500">No available events in this range for the selected types.</p>
+            <p className="px-6 pb-4 text-sm text-slate-500">No available events in this range for the selected types.</p>
           )}
-          <p className="px-3 pb-4 text-xs text-slate-500">
+          <p className="px-6 pb-5 text-xs text-slate-400">
             Event coverage depends on Finnhub and Alpha Vantage and your subscriptions. Block deals are not currently available.
           </p>
         </>
