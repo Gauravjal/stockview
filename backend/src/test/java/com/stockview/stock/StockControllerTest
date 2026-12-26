@@ -1,0 +1,22 @@
+package com.stockview.stock;
+
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
+
+class StockControllerTest {
+    @Test
+    void forwardsEarningsWithNormalizedSymbol() {
+        var alphaVantage = Mockito.mock(AlphaVantageService.class);
+        var earnings = JsonNodeFactory.instance.arrayNode();
+        when(alphaVantage.earnings("AAPL")).thenReturn(earnings);
+        var controller = new StockController(Mockito.mock(StockDataService.class), alphaVantage);
+
+        assertSame(earnings, controller.earnings("aapl"));
+        verify(alphaVantage).earnings("AAPL");
+    }
+}
