@@ -128,6 +128,14 @@ function Chart() {
   const lastDate = data.length ? new Date(data[data.length - 1].x).getTime() : 0;
   const cutoff = lastDate - (interval - 1) * 24 * 60 * 60 * 1000;
   const visibleCandles = data.filter((point) => new Date(point.x).getTime() >= cutoff);
+  const firstClose = visibleCandles[0]?.y[3];
+  const lastClose = visibleCandles[visibleCandles.length - 1]?.y[3];
+  const periodChange = Number.isFinite(firstClose) && firstClose !== 0 && Number.isFinite(lastClose)
+    ? ((lastClose - firstClose) / firstClose) * 100 : null;
+  const highs = visibleCandles.map((candle) => candle.y[1]).filter(Number.isFinite);
+  const lows = visibleCandles.map((candle) => candle.y[2]).filter(Number.isFinite);
+  const price = (value) => Number.isFinite(value)
+    ? new Intl.NumberFormat(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value) : "—";
   const grouped = data.length ? groupEvents(eventState.results, data) : new Map();
   const visibleGroups = visibleCandles.map((candle) => ({
     candle,
@@ -136,10 +144,11 @@ function Chart() {
   const selected = visibleGroups.find(({ candle }) => candle.x === selectedDate);
   const failed = eventState.results.filter((result) => result.error);
   const options = {
-    chart: { type: "candlestick", height: 350 },
-    title: { text: "Candlestick Chart", align: "left" },
-    xaxis: { type: "datetime" },
-    yaxis: { tooltip: { enabled: true } },
+    chart: { type: "candlestick", height: 350, fontFamily: "inherit", toolbar: { show: false }, animations: { enabled: false } },
+    plotOptions: { candlestick: { colors: { upward: "#059669", downward: "#e05268" } } },
+    grid: { borderColor: "#eaf0ee", strokeDashArray: 4 },
+    xaxis: { type: "datetime", axisBorder: { show: false }, axisTicks: { show: false }, labels: { style: { colors: "#82918d" } } },
+    yaxis: { tooltip: { enabled: true }, labels: { style: { colors: "#82918d" } } },
     annotations: {
       points: visibleGroups.map(({ candle, events }) => ({
         x: new Date(candle.x).getTime(),
@@ -159,36 +168,48 @@ function Chart() {
   const ranges = [["1W", 7], ["1M", 30], ["3M", 90], ["Latest", 365]];
 
   return (
-    <div className="border" id="chart">
+    <section className="chart-card" id="chart" aria-label="Price chart">
       {chart.loading || chart.symbol !== stockSymbol ? (
-        <div className="loading mx-auto my-5 text-center" />
+        <div className="chart-loading" role="status"><span className="loading" /> Loading price chart...</div>
       ) : chart.error ? (
-        <p role="alert" className="my-5 text-center">
+        <p role="alert" className="chart-message">
           Chart data is unavailable. Check your Alpha Vantage API key and quota.
         </p>
       ) : data.length ? (
         <>
-          <div className="flex flex-wrap items-center justify-between gap-3 px-3 py-2">
-            <fieldset className="flex flex-wrap gap-3 text-sm text-slate-700">
-              <legend className="font-semibold">Events</legend>
-              {Object.entries(EVENT_TYPES).map(([type, config]) => (
-                <label key={type} className="flex items-center gap-1">
-                  <input type="checkbox" checked={enabled[type]} onChange={(event) => setEnabled({ ...enabled, [type]: event.target.checked })} />
-                  <span style={{ color: config.color }}>{config.marker}</span> {config.label}
-                </label>
-              ))}
-            </fieldset>
-            <div className="flex gap-2">
+          <div className="chart-header">
+            <div>
+              <p className="section-eyebrow">Market performance</p>
+              <h2>Price history <span className="chart-heading-symbol">{stockSymbol}</span></h2>
+              <p>Daily candlesticks &amp; company events</p>
+            </div>
+            <div className="chart-ranges" aria-label="Chart range">
               {ranges.map(([label, days]) => (
-                <button key={label} style={{ color: interval === days ? "#76d18f" : "" }}
-                  className="bg-blue-100 px-2 hover:bg-green-300" onClick={() => setInterval(days)}>
-                  {label}
-                </button>
+                <button key={label} type="button" className={interval === days ? "is-active" : ""}
+                  aria-pressed={interval === days} onClick={() => setInterval(days)}>{label}</button>
               ))}
             </div>
           </div>
-          <p className="px-3 py-2 text-sm text-slate-500">
-            Alpha Vantage free data includes the latest 100 trading days. Events on non-trading days appear on the next candle.
+          <dl className="chart-stats">
+            <div><dt>Latest close</dt><dd>{price(lastClose)}</dd></div>
+            <div><dt>Range change</dt><dd className={periodChange === null ? "" : periodChange < 0 ? "stat-negative" : "stat-positive"}>
+              {periodChange === null ? "—" : `${periodChange > 0 ? "+" : ""}${periodChange.toFixed(2)}%`}</dd></div>
+            <div><dt>Range high</dt><dd>{price(highs.length ? Math.max(...highs) : null)}</dd></div>
+            <div><dt>Range low</dt><dd>{price(lows.length ? Math.min(...lows) : null)}</dd></div>
+          </dl>
+          <div className="chart-controls">
+            <fieldset className="event-filters">
+              <legend>Events</legend>
+              {Object.entries(EVENT_TYPES).map(([type, config]) => (
+                <label key={type} className="event-filter">
+                  <input type="checkbox" checked={enabled[type]} onChange={(event) => setEnabled({ ...enabled, [type]: event.target.checked })} />
+                  <span className="event-filter-marker" style={{ color: config.color, borderColor: config.color }}>{config.marker}</span> {config.label}
+                </label>
+              ))}
+            </fieldset>
+          </div>
+          <p className="chart-hint">
+            Range change compares the first and last close. Alpha Vantage free data includes the latest 100 trading days. Events on non-trading days appear on the next candle.
           </p>
           {eventState.loading && <p role="status" className="px-3 text-sm text-slate-500">Loading events...</p>}
           {failed.length > 0 && (
@@ -197,19 +218,21 @@ function Chart() {
               <button className="underline" onClick={() => setEventRetry((value) => value + 1)}>Retry events</button>
             </p>
           )}
-          <ReactApexChart options={options} series={[{ data: visibleCandles }]} type="candlestick" height={450} />
+          <div className="chart-plot">
+            <ReactApexChart options={options} series={[{ data: visibleCandles }]} type="candlestick" height={450} />
+          </div>
           {visibleGroups.length > 0 ? (
             <div className="space-y-3 px-3 pb-4">
               <div className="flex flex-wrap gap-2" aria-label="Chart events">
                 {visibleGroups.map(({ candle, events }) => (
-                  <button key={candle.x} className="rounded-full border border-slate-300 px-3 py-1 text-sm hover:bg-slate-50"
+                  <button key={candle.x} className="event-date"
                     aria-pressed={selectedDate === candle.x} onClick={() => setSelectedDate(candle.x)}>
                     {candle.x.slice(0, 10)}: {events.length} {events.length === 1 ? "event" : "events"}
                   </button>
                 ))}
               </div>
               {selected && (
-                <section aria-label="Event details" className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+                <section aria-label="Event details" className="event-details">
                   {selected.events.map((event, index) => (
                     <div key={`${event.type}-${index}`} className="py-1 text-sm">
                       <p className="font-semibold">{event.date} · {event.title}</p>
@@ -227,9 +250,9 @@ function Chart() {
           </p>
         </>
       ) : (
-        <p className="my-5 text-center">No chart data available.</p>
+        <p className="chart-message">No chart data available.</p>
       )}
-    </div>
+    </section>
   );
 }
 
