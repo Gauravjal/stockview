@@ -54,6 +54,25 @@ export const fetchHistoricalData = async (stockSymbol, from, to) => {
   return response.data;
 };
 
+export const fetchChartEvents = async (stockSymbol, from, to) => {
+  const company = `/api/stock-features/companies/${encodeURIComponent(stockSymbol)}`;
+  const sources = [
+    { type: "insider", url: `${company}/insider-transactions`, field: "data" },
+    { type: "dividend", url: `${company}/dividends` },
+    { type: "earnings", url: `/api/stocks/${encodeURIComponent(stockSymbol)}/earnings`, undated: true },
+  ];
+  return Promise.all(sources.map(async ({ type, url, field, undated }) => {
+    try {
+      const { data } = await axios.get(url, undated ? {} : { params: { from, to } });
+      const items = field ? data?.[field] : data;
+      if (!Array.isArray(items)) throw new Error("Invalid event response");
+      return { type, items };
+    } catch (error) {
+      return { type, error: true };
+    }
+  }));
+};
+
 export const fetchCompanyNews = async (stockSymbol) => {
   const response = await axios.get(
     `/api/stocks/${encodeURIComponent(stockSymbol)}/news`
