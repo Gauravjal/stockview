@@ -2,6 +2,15 @@
 @tailwind components;
 @tailwind utilities;
 
+.auth-dialog {
+  max-width: 460px;
+}
+
+.auth-modal-content {
+  border: 0;
+  border-radius: 1.5rem;
+  box-shadow: 0 24px 80px rgba(15, 23, 42, 0.2);
+}
 
 .loading {
     border: 4px solid #f3f3f3; /* Light grey */

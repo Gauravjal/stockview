@@ -1,0 +1,182 @@
+import React, { useContext, useEffect, useState } from "react";
+import axios from "axios";
+import StockContext from "./context/StockContext";
+
+const FEATURES = [
+  { id: "metrics", label: "Basic financials", scope: "company" },
+  { id: "peers", label: "Company peers", scope: "company" },
+  { id: "recommendations", label: "Analyst recommendations", scope: "company" },
+  { id: "earnings", label: "Earnings surprises (last 4 quarters)", scope: "company" },
+  { id: "filings", label: "SEC filings", scope: "company" },
+  { id: "reported-financials", label: "Reported financials", scope: "company" },
+  { id: "insider-sentiment", label: "Insider sentiment", scope: "company", dates: true },
+  { id: "insider-transactions", label: "Insider transactions", scope: "company", dates: true },
+  { id: "lobbying", label: "Lobbying", scope: "company", dates: true },
+  { id: "government-spending", label: "Government spending", scope: "company", dates: true },
+  { id: "patents", label: "Patents", scope: "company", dates: true },
+  { id: "visa-applications", label: "Visa applications", scope: "company", dates: true },
+  { id: "status", label: "Market status", scope: "market", exchange: true },
+  { id: "holidays", label: "Market holidays", scope: "market", exchange: true },
+  { id: "symbols", label: "Exchange symbols", scope: "market", exchange: true },
+  { id: "news", label: "Market news", scope: "market" },
+  { id: "earnings-calendar", label: "Earnings calendar", scope: "market", dates: true },
+  { id: "ipo-calendar", label: "IPO calendar", scope: "market", dates: true },
+  { id: "fda-calendar", label: "FDA advisory calendar", scope: "market" },
+];
+
+function formatLabel(label) {
+  return label
+    .replace(/([a-z])([A-Z])/g, "$1 $2")
+    .replace(/[_-]+/g, " ")
+    .replace(/^./, (letter) => letter.toUpperCase());
+}
+
+function renderValue(value) {
+  if (value === null || value === undefined || value === "") return "—";
+  if (typeof value === "boolean") return value ? "Yes" : "No";
+  if (typeof value === "number") return new Intl.NumberFormat(undefined, { maximumFractionDigits: 4 }).format(value);
+  if (typeof value === "string" && /^https?:\/\//i.test(value)) {
+    return <a className="text-emerald-700 underline" href={value} target="_blank" rel="noopener noreferrer">Open link ↗</a>;
+  }
+  return String(value);
+}
+
+function ObjectFields({ value, onSelectSymbol, depth = 0 }) {
+  const entries = Object.entries(value);
+  if (!entries.length) return <p className="text-sm text-slate-500">No data available.</p>;
+  return (
+    <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      {entries.map(([key, item]) => (
+        <div key={key} className={item && typeof item === "object" ? "sm:col-span-2 lg:col-span-3" : "min-w-0 rounded-lg bg-slate-50 p-3"}>
+          {item && typeof item === "object" ? (
+            <details open={depth === 0 || undefined} className="rounded-lg border border-slate-100 bg-slate-50 p-3">
+              <summary className="cursor-pointer text-sm font-semibold text-slate-700">{formatLabel(key)}</summary>
+              <div className="mt-3">
+                {Array.isArray(item) ? <Result data={item} onSelectSymbol={onSelectSymbol} depth={depth + 1} />
+                  : <ObjectFields value={item} onSelectSymbol={onSelectSymbol} depth={depth + 1} />}
+              </div>
+            </details>
+          ) : (
+            <>
+              <dt className="text-xs font-medium uppercase tracking-wide text-slate-500">{formatLabel(key)}</dt>
+              <dd className="mt-1 break-words text-sm font-semibold text-slate-800">{renderValue(item)}</dd>
+            </>
+          )}
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function Result({ data, onSelectSymbol, depth = 0 }) {
+  const [page, setPage] = useState(0);
+  useEffect(() => setPage(0), [data]);
+  if (Array.isArray(data)) {
+    if (!data.length) return <p className="p-4">No data available.</p>;
+    const items = data.slice(page * 20, page * 20 + 20);
+    return (
+      <div>
+        <div className="grid gap-3">
+          {items.map((item, index) => (
+            <div className="rounded-xl border border-slate-100 bg-white p-4 shadow-sm" key={page * 20 + index}>
+              {typeof item === "string" ? (
+                depth === 0 && /^[A-Z0-9.-]{1,20}$/.test(item) ?
+                  <button className="font-semibold text-emerald-700 hover:underline" onClick={() => onSelectSymbol(item)}>{item}</button>
+                  : renderValue(item)
+              ) : item && typeof item === "object" ? (
+                <ObjectFields value={item} onSelectSymbol={onSelectSymbol} depth={depth} />
+              ) : renderValue(item)}
+            </div>
+          ))}
+        </div>
+        {data.length > 20 && (
+          <div className="flex items-center justify-between gap-3 py-4 text-sm text-slate-600">
+            <button className="rounded-lg border px-3 py-2 disabled:opacity-40" disabled={page === 0} onClick={() => setPage(page - 1)}>Previous</button>
+            <span>Page {page + 1} of {Math.ceil(data.length / 20)}</span>
+            <button className="rounded-lg border px-3 py-2 disabled:opacity-40" disabled={(page + 1) * 20 >= data.length} onClick={() => setPage(page + 1)}>Next</button>
+          </div>
+        )}
+      </div>
+    );
+  }
+  if (data && typeof data === "object") {
+    return <ObjectFields value={data} onSelectSymbol={onSelectSymbol} depth={depth} />;
+  }
+  return <p className="p-4">{renderValue(data)}</p>;
+}
+
+export default function StockFeatures() {
+  const { stockSymbol, setStockSymbol } = useContext(StockContext);
+  const [featureId, setFeatureId] = useState(FEATURES[0].id);
+  const [exchange, setExchange] = useState("US");
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+  const [state, setState] = useState({ loading: false, data: null, error: null });
+  const [appliedFilters, setAppliedFilters] = useState({ exchange: "US", from: "", to: "" });
+  const feature = FEATURES.find((item) => item.id === featureId);
+
+  useEffect(() => {
+    let active = true;
+    const params = {};
+    if (feature.exchange) params.exchange = appliedFilters.exchange.trim().toUpperCase();
+    if (feature.dates) {
+      if (appliedFilters.from) params.from = appliedFilters.from;
+      if (appliedFilters.to) params.to = appliedFilters.to;
+    }
+    const base = feature.scope === "company"
+      ? `/api/stock-features/companies/${encodeURIComponent(stockSymbol)}`
+      : "/api/stock-features/market";
+    setState({ loading: true, data: null, error: null });
+    axios.get(`${base}/${feature.id}`, { params })
+      .then(({ data }) => {
+        if (active) setState({ loading: false, data, error: null });
+      })
+      .catch((error) => {
+        if (active) setState({
+          loading: false,
+          data: null,
+          error: error.response?.data?.msg || "Data could not be loaded. Please try again.",
+        });
+      });
+    return () => { active = false; };
+  }, [feature, stockSymbol, appliedFilters]);
+
+  return (
+    <div className="space-y-5 py-5">
+      <div className="rounded-2xl border border-slate-200 bg-gradient-to-r from-emerald-50 to-white p-5">
+        <p className="text-xs font-semibold uppercase tracking-widest text-emerald-700">Market intelligence</p>
+        <h2 className="mt-1 text-xl font-bold text-slate-800">{feature.label}</h2>
+        <p className="mt-1 text-sm text-slate-500">{feature.scope === "company" ? `Data for ${stockSymbol}` : "Market-wide data"}</p>
+      </div>
+      <div className="flex flex-wrap items-end gap-3 rounded-xl border border-slate-100 bg-white p-4 shadow-sm">
+        <label className="flex flex-col gap-1 text-sm font-medium text-slate-600">
+          Stock data
+          <select className="rounded-lg border border-slate-200 bg-white p-2 text-slate-800" value={featureId} onChange={(event) => setFeatureId(event.target.value)}>
+            {FEATURES.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
+          </select>
+        </label>
+        {feature.exchange && (
+          <label className="flex flex-col gap-1">
+            Exchange code
+            <input className="border rounded p-2" value={exchange} maxLength={15} onChange={(event) => setExchange(event.target.value)} />
+          </label>
+        )}
+        {feature.dates && (
+          <>
+            <label className="flex flex-col gap-1">From<input className="border rounded p-2" type="date" value={from} onChange={(event) => setFrom(event.target.value)} /></label>
+            <label className="flex flex-col gap-1">To<input className="border rounded p-2" type="date" value={to} onChange={(event) => setTo(event.target.value)} /></label>
+          </>
+        )}
+        {(feature.exchange || feature.dates) && (
+          <button className="rounded bg-green-500 px-4 py-2" onClick={() => setAppliedFilters({ exchange, from, to })}>Apply filters</button>
+        )}
+      </div>
+      <p className="text-sm text-gray-600">
+        Coverage, history, and availability depend on Finnhub and your subscription. Select a feature to load it.
+      </p>
+      {state.loading ? <p role="status" className="rounded-xl bg-slate-50 p-5 text-slate-500">Loading stock data…</p> : state.error ? (
+        <p role="alert" className="rounded-xl border border-red-100 bg-red-50 p-4 text-sm text-red-700">{state.error}</p>
+      ) : <Result data={state.data} onSelectSymbol={setStockSymbol} />}
+    </div>
+  );
+}

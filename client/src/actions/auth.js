@@ -17,7 +17,7 @@ export const loadUser = () => async (dispatch) => {
   }
 
   try {
-    const res = await axios.get("https://stockview-xd42.onrender.com/api/auth");
+    const res = await axios.get("/api/auth");
     dispatch({
       type: USER_LOADED,
       payload: res.data,
@@ -29,21 +29,8 @@ export const loadUser = () => async (dispatch) => {
   }
 };
 export const register = (username, email, password) => async (dispatch) => {
-  const config = {
-    headers: {
-      "Content-Type": "application/json",
-    },
-  };
-
-  console.log(username);
-  const body = JSON.stringify({ username, email, password });
   try {
-    console.log(body);
-    const res = await axios.post(
-      "https://stockview-xd42.onrender.com/api/users",
-      username,
-      config
-    );
+    const res = await axios.post("/api/users", { username, email, password });
     dispatch({
       type: REGISTER_SUCCESS,
       payload: res.data,
@@ -51,17 +38,9 @@ export const register = (username, email, password) => async (dispatch) => {
     dispatch(setAlert("Registration successful", "success"));
     dispatch(loadUser());
   } catch (err) {
-    if (err.response && err.response.data) {
-      // handle error response
-      const errors = err.response.data.errors;
-      if (errors) {
-        errors.forEach((error) => dispatch(setAlert(error.msg, "danger")));
-      }
-      // ...
-    } else {
-      // handle other errors
-      // ...
-    }
+    const errors = err.response?.data?.errors;
+    if (errors) errors.forEach((error) => dispatch(setAlert(error.msg, "danger")));
+    else dispatch(setAlert("Registration failed. Please try again.", "danger"));
 
     dispatch({
       type: REGISTER_FAIL,
@@ -71,19 +50,8 @@ export const register = (username, email, password) => async (dispatch) => {
 
 //login
 export const login = (email, password) => async (dispatch) => {
-  const config = {
-    headers: {
-      "Content-Type": "application/json",
-    },
-  };
-  const body = JSON.stringify({ email, password });
   try {
-    console.log(body);
-    const res = await axios.post(
-      "https://stockview-xd42.onrender.com/api/auth",
-      body,
-      config
-    );
+    const res = await axios.post("/api/auth", { email, password });
     dispatch({
       type: LOGIN_SUCCESS,
       payload: res.data,
@@ -91,11 +59,10 @@ export const login = (email, password) => async (dispatch) => {
     dispatch(loadUser());
     dispatch(setAlert("Login successful", "success"));
   } catch (err) {
-    const errors = err.response.data.errors;
+    const errors = err.response?.data?.errors;
     if (errors) {
-      console.log(errors);
       errors.forEach((error) => dispatch(setAlert(error.msg, "danger")));
-    }
+    } else dispatch(setAlert("Login failed. Please try again.", "danger"));
     dispatch({
       type: LOGIN_FAIL,
     });
@@ -103,4 +70,7 @@ export const login = (email, password) => async (dispatch) => {
 };
 
 // Logout
-export const logout = () => ({ type: LOGOUT });
+export const logout = () => {
+  setAuthToken(null);
+  return { type: LOGOUT };
+};

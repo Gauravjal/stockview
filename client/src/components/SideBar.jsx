@@ -1,37 +1,43 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Watchlist from "./Watchlist";
-import { VscThreeBars } from "react-icons/vsc";
+import { MdClose } from "react-icons/md";
+import { AiOutlineStar } from "react-icons/ai";
 function SideBar() {
   const [sidebarVisible, setSidebarVisible] = useState(false);
 
-  const toggleSidebar = () => {
-    setSidebarVisible(!sidebarVisible);
-  };
+  useEffect(() => {
+    if (!sidebarVisible) return undefined;
+    const handleKeyDown = (event) => {
+      if (event.key === "Escape") setSidebarVisible(false);
+    };
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, [sidebarVisible]);
 
   return (
-    <div className="flex z-50">
-      {/* Sidebar */}
-      <div
-        className={`bg-white border-r-4 w-64 h-screen fixed top-0 left-0 transform transition-transform duration-300 ease-in-out ${
-          sidebarVisible ? "translate-x-0" : "-translate-x-full"
-        }`}
-      >
-        <Watchlist />
-      </div>
-
-      {/* Main Content */}
-      <div className="flex-grow">
-        {/* Main content */}
-        {/* ... */}
-      </div>
-
+    <div>
       <button
-        style={{ color: "#76d18f" }}
-        className="top-4   px-10 py-2 rounded"
-        onClick={toggleSidebar}
+        type="button"
+        aria-expanded={sidebarVisible}
+        aria-controls="watchlist-drawer"
+        className="flex h-11 items-center gap-2 rounded-xl border border-emerald-100 bg-emerald-50 px-3 text-sm font-semibold text-emerald-700 transition hover:border-emerald-200 hover:bg-emerald-100 focus:outline-none focus:ring-4 focus:ring-emerald-100 sm:px-4"
+        onClick={() => setSidebarVisible(true)}
       >
-        <VscThreeBars />
+        <AiOutlineStar aria-hidden="true" className="text-lg" />
+        <span>Watchlist</span>
       </button>
+      {sidebarVisible && (
+        <div className="fixed inset-0 z-50">
+          <div className="absolute inset-0 bg-slate-900/40" onClick={() => setSidebarVisible(false)} aria-hidden="true" />
+          <aside id="watchlist-drawer" aria-label="Watchlist" className="absolute inset-y-0 left-0 w-64 max-w-full bg-white shadow-2xl">
+            <button type="button" aria-label="Close watchlist" onClick={() => setSidebarVisible(false)}
+              className="absolute right-2 top-2 z-10 rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-300">
+              <MdClose aria-hidden="true" />
+            </button>
+            <Watchlist />
+          </aside>
+        </div>
+      )}
     </div>
   );
 }

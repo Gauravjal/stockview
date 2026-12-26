@@ -22,7 +22,7 @@ import {
 // Get current users profile
 export const getCurrentProfile = () => async (dispatch) => {
   try {
-    const res = await axios.get("http://localhost:5000/api/profile/me");
+    const res = await axios.get("/api/profile/me");
 
     dispatch({
       type: GET_PROFILE,
@@ -31,7 +31,7 @@ export const getCurrentProfile = () => async (dispatch) => {
   } catch (err) {
     dispatch({
       type: PROFILE_ERROR,
-      payload: { msg: err.response.statusText, status: err.response.status },
+      payload: { msg: err.response?.statusText, status: err.response?.status },
     });
   }
 };
@@ -41,7 +41,7 @@ export const getProfiles = () => async (dispatch) => {
   dispatch({ type: CLEAR_PROFILE });
 
   try {
-    const res = await axios.get("http://localhost:5000/api/profile");
+    const res = await axios.get("/api/profile");
 
     dispatch({
       type: GET_PROFILES,
@@ -50,7 +50,7 @@ export const getProfiles = () => async (dispatch) => {
   } catch (err) {
     dispatch({
       type: PROFILE_ERROR,
-      payload: { msg: err.response.statusText, status: err.response.status },
+      payload: { msg: err.response?.statusText, status: err.response?.status },
     });
   }
 };
@@ -59,7 +59,7 @@ export const getProfiles = () => async (dispatch) => {
 export const getProfileById = (userId) => async (dispatch) => {
   try {
     const res = await axios.get(
-      `http://localhost:5000/api/profile/user/${userId}`
+      `/api/profile/user/${encodeURIComponent(userId)}`
     );
 
     dispatch({
@@ -69,7 +69,7 @@ export const getProfileById = (userId) => async (dispatch) => {
   } catch (err) {
     dispatch({
       type: PROFILE_ERROR,
-      payload: { msg: err.response.statusText, status: err.response.status },
+      payload: { msg: err.response?.statusText, status: err.response?.status },
     });
   }
 };
@@ -78,7 +78,7 @@ export const getProfileById = (userId) => async (dispatch) => {
 export const getGithubRepos = (username) => async (dispatch) => {
   try {
     const res = await axios.get(
-      `http://localhost:5000/api/profile/github/${username}`
+      `/api/profile/github/${encodeURIComponent(username)}`
     );
 
     dispatch({
@@ -98,7 +98,7 @@ export const createProfile =
   async (dispatch) => {
     try {
       const res = await axios.post(
-        "http://localhost:5000/api/profile",
+        "/api/profile",
         formData
       );
 
@@ -111,7 +111,7 @@ export const createProfile =
         setAlert(edit ? "Profile Updated" : "Profile Created", "success")
       );
     } catch (err) {
-      const errors = err.response.data.errors;
+      const errors = err.response?.data?.errors;
 
       if (errors) {
         errors.forEach((error) => dispatch(setAlert(error.msg, "danger")));
@@ -119,7 +119,7 @@ export const createProfile =
 
       dispatch({
         type: PROFILE_ERROR,
-        payload: { msg: err.response.statusText, status: err.response.status },
+        payload: { msg: err.response?.statusText, status: err.response?.status },
       });
     }
   };
@@ -128,7 +128,7 @@ export const createProfile =
 export const addExperience = (formData) => async (dispatch) => {
   try {
     const res = await axios.put(
-      "http://localhost:5000/api/profile/experience",
+      "/api/profile/experience",
       formData
     );
 
@@ -140,7 +140,7 @@ export const addExperience = (formData) => async (dispatch) => {
     dispatch(setAlert("Experience Added", "success"));
     return res.data;
   } catch (err) {
-    const errors = err.response.data.errors;
+    const errors = err.response?.data?.errors;
 
     if (errors) {
       errors.forEach((error) => dispatch(setAlert(error.msg, "danger")));
@@ -148,7 +148,7 @@ export const addExperience = (formData) => async (dispatch) => {
 
     dispatch({
       type: PROFILE_ERROR,
-      payload: { msg: err.response.statusText, status: err.response.status },
+      payload: { msg: err.response?.statusText, status: err.response?.status },
     });
   }
 };
@@ -157,7 +157,7 @@ export const addExperience = (formData) => async (dispatch) => {
 export const addEducation = (formData) => async (dispatch) => {
   try {
     const res = await axios.put(
-      "http://localhost:5000/api/profile/education",
+      "/api/profile/education",
       formData
     );
 
@@ -169,7 +169,7 @@ export const addEducation = (formData) => async (dispatch) => {
     dispatch(setAlert("Education Added", "success"));
     return res.data;
   } catch (err) {
-    const errors = err.response.data.errors;
+    const errors = err.response?.data?.errors;
 
     if (errors) {
       errors.forEach((error) => dispatch(setAlert(error.msg, "danger")));
@@ -177,7 +177,7 @@ export const addEducation = (formData) => async (dispatch) => {
 
     dispatch({
       type: PROFILE_ERROR,
-      payload: { msg: err.response.statusText, status: err.response.status },
+      payload: { msg: err.response?.statusText, status: err.response?.status },
     });
   }
 };
@@ -186,7 +186,7 @@ export const addEducation = (formData) => async (dispatch) => {
 export const deleteExperience = (id) => async (dispatch) => {
   try {
     const res = await axios.delete(
-      `http://localhost:5000/api/profile/experience/${id}`
+      `/api/profile/experience/${encodeURIComponent(id)}`
     );
 
     dispatch({
@@ -198,7 +198,7 @@ export const deleteExperience = (id) => async (dispatch) => {
   } catch (err) {
     dispatch({
       type: PROFILE_ERROR,
-      payload: { msg: err.response.statusText, status: err.response.status },
+      payload: { msg: err.response?.statusText, status: err.response?.status },
     });
   }
 };
@@ -207,7 +207,7 @@ export const deleteExperience = (id) => async (dispatch) => {
 export const deleteEducation = (id) => async (dispatch) => {
   try {
     const res = await axios.delete(
-      `http://localhost:5000/api/profile/education/${id}`
+      `/api/profile/education/${encodeURIComponent(id)}`
     );
 
     dispatch({
@@ -219,7 +219,7 @@ export const deleteEducation = (id) => async (dispatch) => {
   } catch (err) {
     dispatch({
       type: PROFILE_ERROR,
-      payload: { msg: err.response.statusText, status: err.response.status },
+      payload: { msg: err.response?.statusText, status: err.response?.status },
     });
   }
 };
@@ -228,7 +228,7 @@ export const deleteEducation = (id) => async (dispatch) => {
 export const deleteAccount = () => async (dispatch) => {
   if (window.confirm("Are you sure? This can NOT be undone!")) {
     try {
-      await axios.delete("/profile");
+      await axios.delete("/api/profile/me");
 
       dispatch({ type: CLEAR_PROFILE });
       dispatch({ type: ACCOUNT_DELETED });
@@ -237,7 +237,7 @@ export const deleteAccount = () => async (dispatch) => {
     } catch (err) {
       dispatch({
         type: PROFILE_ERROR,
-        payload: { msg: err.response.statusText, status: err.response.status },
+        payload: { msg: err.response?.statusText, status: err.response?.status },
       });
     }
   }

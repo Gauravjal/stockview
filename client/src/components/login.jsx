@@ -1,130 +1,43 @@
-import React, { useState, useEffect } from "react";
-import axios, * as others from "axios";
+import React, { useId, useState } from "react";
 import { connect } from "react-redux";
-import { login } from "../actions/auth";
 import PropTypes from "prop-types";
-import Alert from "../components/layout/Alert";
-import {
-  Modal,
-  Button,
-  OverlayTrigger,
-  Tooltip,
-  FormControl,
-} from "react-bootstrap";
-import Swal from "sweetalert2";
-function Login({ login, isAuthenticated }) {
-  const [formData, setFormData] = useState({
-    email: "",
-    password: "",
-  });
+import { FiArrowRight, FiLock, FiMail } from "react-icons/fi";
+import { login } from "../actions/auth";
+import AuthModal, { AuthField } from "./AuthModal";
 
-  const { email, password } = formData;
+function Login({ login }) {
+  const [formData, setFormData] = useState({ email: "", password: "" });
+  const [show, setShow] = useState(false);
+  const id = useId();
+  const onChange = (event) => setFormData({ ...formData, [event.target.name]: event.target.value });
 
-  const onChange = (e) =>
-    setFormData({ ...formData, [e.target.name]: e.target.value });
-
-  const [personalShow, setPersonalShow] = useState(false);
-
-  const showPersonal = () => setPersonalShow(true);
-
-  const handlePersonalClose = () => {
-    setPersonalShow(false);
+  const onSubmit = (event) => {
+    event.preventDefault();
+    login(formData.email, formData.password);
   };
 
   return (
     <>
-      <OverlayTrigger overlay={<Tooltip id={`tooltip-top`}></Tooltip>}>
-        <button style={{backgroundColor:'#76d18f'}} className="btn" onClick={showPersonal}>
-          Login
-        </button>
-      </OverlayTrigger>
-      <Modal animation={false} show={personalShow} onHide={handlePersonalClose}>
-        <Modal.Header
-          className="bg-green-500 text-black-500"
-          closeButton
-          style={{ position: "relative" }}
-        >
-          <Modal.Title>Login</Modal.Title>
-          <Button
-            style={{
-              position: "absolute",
-              top: 0,
-              right: 0,
-              zIndex: 999,
-              color: "black",
-            }}
-            variant="primary"
-            onClick={handlePersonalClose}
-          >
-            x
-          </Button>
-        </Modal.Header>
-
-        <Modal.Body>
-          <section className="">
-            <Alert />
-            <form
-              className="form"
-              onSubmit={(e) => {
-                e.preventDefault();
-                login(formData.email, formData.password);
-                if (isAuthenticated) {
-                  handlePersonalClose();
-                  Swal.fire({
-                    position: "top-end",
-                    icon: "success",
-                    title: "Login Successful",
-                    showConfirmButton: false,
-                    timer: 1500,
-                  });
-                }
-              }}
-            >
-              <div className="form-group">
-                <div className="label">
-                  <label className="label">Email</label>
-                </div>
-                <FormControl
-                  type="text"
-                  placeholder="Email"
-                  name="email"
-                  value={email}
-                  onChange={onChange}
-                  required
-                />
-              </div>
-              <div className="form-group">
-                <div>
-                  <label className="label">Password</label>
-                </div>
-                <FormControl
-                  type="password"
-                  placeholder="Password"
-                  name="password"
-                  value={password}
-                  onChange={onChange}
-                  required
-                />
-              </div>
-              <input
-                type="submit"
-                className="btn bg-green-500 btn-primary my-1"
-              />
-            </form>
-          </section>
-        </Modal.Body>
-      </Modal>
+      <button type="button" className="h-11 whitespace-nowrap rounded-xl border border-slate-200 px-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 focus:outline-none focus:ring-4 focus:ring-emerald-100 sm:px-4" onClick={() => setShow(true)}>
+        Login
+      </button>
+      <AuthModal show={show} onClose={() => setShow(false)} eyebrow="Welcome back"
+        title="Sign in to StockView" description="Pick up where you left off and keep your favorite stocks close.">
+        <form className="space-y-4" onSubmit={onSubmit}>
+          <AuthField id={`${id}-email`} label="Email" icon={FiMail} type="email" name="email"
+            autoComplete="email" placeholder="you@example.com" value={formData.email} onChange={onChange} required />
+          <AuthField id={`${id}-password`} label="Password" icon={FiLock} type="password" name="password"
+            autoComplete="current-password" placeholder="Enter your password" value={formData.password} onChange={onChange} required />
+          <button type="submit" className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-3 text-sm font-semibold text-white shadow-lg shadow-emerald-100 transition hover:bg-emerald-700 focus:outline-none focus:ring-4 focus:ring-emerald-100">
+            Sign in <FiArrowRight aria-hidden="true" />
+          </button>
+        </form>
+      </AuthModal>
     </>
   );
 }
 
-Login.propTypes = {
-  login: PropTypes.func.isRequired,
-  isAuthenticated: PropTypes.bool,
-};
+Login.propTypes = { login: PropTypes.func.isRequired };
 
-const mapStateToProps = (state) => ({
-  isAuthenticated: state.auth.isAuthenticated,
-});
-
-export default connect(mapStateToProps, { login })(Login);
+export { Login };
+export default connect(null, { login })(Login);

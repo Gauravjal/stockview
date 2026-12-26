@@ -1,161 +1,107 @@
 import React, { useContext, useEffect, useState } from "react";
-import ChartFilter from "./ChartFilter";
-//import { chartConfig } from "../constants/config";
-//import { fetchHistoricalData } from "../API/stockAPI";
 import StockContext from "./context/StockContext";
 import ReactApexChart from "react-apexcharts";
-import {
-  createDate,
-  convertDateToUnixTimestamp,
-  convertUnixTimestampToDate,
-} from "../helper/dateHelper.js";
+import { fetchHistoricalData } from "../API/stockAPI";
+
 function Chart() {
   const { stockSymbol } = useContext(StockContext);
   const [data, setData] = useState([]);
-  const [fetchedData, setFetchedData] = useState({});
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
   const [interval, setInterval] = useState(365);
+
   useEffect(() => {
-    const fetchData = async () => {
-      const kkeeyy = "SB9I4MIXG3D7OISQ";
-      let API_CALL = `https://www.alphavantage.co/query?function=TIME_SERIES_DAILY&symbol=${stockSymbol}&outputsize=full&apikey=${kkeeyy}`;
-      console.log(API_CALL);
-      await fetch(API_CALL)
-        .then(function (response) {
-          //console.log(response.json);
-          return response.json();
-        })
-        .then(function (dataa) {
-          console.log(dataa);
-          setFetchedData(dataa);
-        });
+    let active = true;
+    const today = new Date();
+    const from = new Date(today);
+    from.setFullYear(from.getFullYear() - 3);
+    setLoading(true);
+    setError(false);
+    fetchHistoricalData(
+      stockSymbol,
+      from.toISOString().slice(0, 10),
+      today.toISOString().slice(0, 10)
+    )
+      .then((response) => {
+        if (!active) return;
+        const points =
+          response.s === "ok"
+            ? response.t.map((timestamp, index) => ({
+                x: new Date(timestamp * 1000).toISOString(),
+                y: [
+                  response.o[index],
+                  response.h[index],
+                  response.l[index],
+                  response.c[index],
+                ],
+              }))
+            : [];
+        setData(points);
+      })
+      .catch(() => {
+        if (active) {
+          setData([]);
+          setError(true);
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
     };
-    fetchData();
   }, [stockSymbol]);
 
-  useEffect(() => {
-    const t = [];
-    for (var key in fetchedData["Time Series (Daily)"]) {
-      //t.push(fetchedData['Time Series (Daily)'][key]);
-      const obj = {
-        x: key,
-        y: [
-          fetchedData["Time Series (Daily)"][key]["1. open"],
-          fetchedData["Time Series (Daily)"][key]["2. high"],
-          fetchedData["Time Series (Daily)"][key]["3. low"],
-          fetchedData["Time Series (Daily)"][key]["4. close"],
-        ],
-      };
-      t.push(obj);
-    }
-    const t1 = [];
-    for (let i = 0; i < interval; i++) t1.push(t[i]);
-    console.log("t1", t1.length);
-    const arr = [
-      {
-        data: t1,
-      },
-    ];
-    //console.log(arr);
-    setData(arr);
-    console.log("check", data[1]);
-  }, [interval, fetchedData]);
-
-  const temp = {
-    series: [
-      {
-        data: { data },
-      },
-    ],
-    options: {
-      chart: {
-        type: "candlestick",
-        height: 350,
-      },
-      title: {
-        text: "CandleStick Chart",
-        align: "left",
-      },
-      xaxis: {
-        type: "datetime",
-      },
-      yaxis: {
-        tooltip: {
-          enabled: true,
-        },
-      },
-    },
+  const lastDate = data.length ? new Date(data[data.length - 1].x).getTime() : 0;
+  const cutoff = lastDate - (interval - 1) * 24 * 60 * 60 * 1000;
+  const series = [{ data: data.filter((point) => new Date(point.x).getTime() >= cutoff) }];
+  const options = {
+    chart: { type: "candlestick", height: 350 },
+    title: { text: "Candlestick Chart", align: "left" },
+    xaxis: { type: "datetime" },
+    yaxis: { tooltip: { enabled: true } },
   };
+  const ranges = [
+    ["1W", 7],
+    ["1M", 30],
+    ["3M", 90],
+    ["Latest", 365],
+  ];
 
   return (
     <div className="border" id="chart">
-      {data ? (
+      {loading ? (
+        <div className="loading mx-auto my-5 text-center" />
+      ) : error ? (
+        <p role="alert" className="my-5 text-center">
+          Chart data is unavailable. Check your Alpha Vantage API key and quota.
+        </p>
+      ) : data.length ? (
         <>
-          <div className="flex md:gap-2 xl:gap-2 gap-1 justify-end">
-            <button
-              style={{ color: interval === 7 ? "#76d18f" : "" }}
-              className="bg-blue-100 px-2 hover:bg-green-300"
-              onClick={() => {
-                setInterval(7);
-              }}
-            >
-              1W
-            </button>
-            <button
-              style={{ color: interval === 30 ? "#76d18f" : "" }}
-              className="bg-blue-100 px-2  hover:bg-green-300"
-              onClick={() => {
-                setInterval(30);
-              }}
-            >
-              1M
-            </button>
-            <button
-              style={{ color: interval === 90 ? "#76d18f" : "" }}
-              className="bg-blue-100 px-2  hover:bg-green-300"
-              onClick={() => {
-                setInterval(3 * 30);
-              }}
-            >
-              3M
-            </button>
-            <button
-              style={{ color: interval === 180 ? "#76d18f" : "" }}
-              className="bg-blue-100 px-2  hover:bg-green-300"
-              onClick={() => {
-                setInterval(6 * 30);
-              }}
-            >
-              6M
-            </button>
-            <button
-              style={{ color: interval === 365 ? "#76d18f" : "" }}
-              className="bg-blue-100 px-2  hover:bg-green-300"
-              onClick={() => {
-                setInterval(365);
-              }}
-            >
-              1Y
-            </button>
-            <button
-              style={{ color: interval === 1095 ? "#76d18f" : "" }}
-              className="bg-blue-100 px-2  hover:bg-green-300"
-              onClick={() => {
-                setInterval(3 * 365);
-              }}
-            >
-              3Y
-            </button>
+          <div className="flex justify-end gap-2">
+            {ranges.map(([label, days]) => (
+              <button
+                key={label}
+                style={{ color: interval === days ? "#76d18f" : "" }}
+                className="bg-blue-100 px-2 hover:bg-green-300"
+                onClick={() => setInterval(days)}
+              >
+                {label}
+              </button>
+            ))}
           </div>
-
+          <p className="px-3 py-2 text-sm text-slate-500">
+            Alpha Vantage free data includes the latest 100 trading days.
+          </p>
           <ReactApexChart
-            options={temp.options}
-            series={data}
+            options={options}
+            series={series}
             type="candlestick"
             height={450}
           />
         </>
       ) : (
-        <div className="loading mx-auto text-center align-content-center align-items-center my-5"></div>
+        <p className="my-5 text-center">No chart data available.</p>
       )}
     </div>
   );

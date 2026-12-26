@@ -1,74 +1,68 @@
+# StockView
 
-# StockView:- https://stockview-xd42.onrender.com
+StockView is a React stock dashboard backed by a Spring Boot API. Stock data requests are sent to the backend, which uses Finnhub for search, quotes, company profiles and news, and Alpha Vantage for chart history. Provider credentials stay on the server and are never shipped to the browser.
 
-Welcome to the Stock Dashboard project, built using the MERN (MongoDB, Express.js, React.js, Node.js) stack. This dashboard provides real-time stock market data and analysis tools, allowing users to make informed investment decisions.
+## Run locally
 
+Requirements: Java 17+, Maven, Node.js/npm, Docker, and a Finnhub API key for live stock data.
 
-<h2>Features</h2>
-<ul>
-<li><b>Real-time Data:</b> Get up-to-the-minute stock market data from various sources.</li>
-<li><b>User Authentication:</b> Secure user authentication and authorization system.</li>
-<li><b>Interactive Charts:</b> Visualize stock data through interactive and dynamic charts.</li>
-<li><b>Watchlist:</b> Save and monitor your favorite stocks.</li>
-<li><b>News Integration:</b> Stay updated with the latest market news related to your investments.</li>
-<li><b>Responsive Design:</b> Accessible and usable across devices of all sizes.</li>
-  </ul>
+1. Create a local YAML secrets file and generate a private JWT signing key:
 
-<h2>Technologies Used</h2>
-<ul>
-<li><b>Frontend:</b>  React.js, Redux, Apex Charts, Tailwind CSS </li>
-<li><b>Backend:</b> Node.js, Express.js, MongoDB</li>
-<li><b>Authentication:</b> JSON Web Tokens (JWT)</li>
-<li><b>API Integration: </b>External APIs for real-time stock data and news</li>
-  </ul>
+   ```sh
+   cp .secrets.example.yml .secrets.yml
+   openssl rand -base64 32
+   ```
 
-<h2>Installation</h2>
+   Paste the generated key as `jwt-secret` in `.secrets.yml`, add your Finnhub key as `finnhub-api-key`, and your Alpha Vantage key as `alpha-vantage-api-key`. This local secrets file is ignored by git; do not commit it.
 
-Clone the repository:
-<pre>
-  <code id="codeSnippet">
-git clone https://github.com/Gauravjal/stockview.git
-      </code>
-</pre>
+2. Start MongoDB:
 
-Install dependencies for the frontend and backend:
+   ```sh
+   docker compose up -d mongodb
+   ```
 
-<pre>
-  <code id="codeSnippet">
-cd client
-npm install
-     </code>
-</pre>
-<pre>
-  <code id="codeSnippet">
-cd ../server
-npm install
-     </code>
-</pre>
-Configure environment variables:
+3. Install frontend dependencies and start both services:
 
-Create a .env file in the server directory and provide necessary environment variables like MongoDB connection URI and API keys.
-Start the development server:
+   ```sh
+   npm install
+   npm install --prefix client
+   npm run dev
+   ```
 
-<pre>
-  <code id="codeSnippet">
-cd server
-npm start
-      </code>
-</pre>
-<pre>
-  <code id="codeSnippet">
-cd ../client
-npm start
-  </code>
-</pre>
-Visit http://localhost:3000 in your browser to use the application.
+   Open <http://localhost:3000>. The React development server proxies `/api` requests to Spring Boot at `http://localhost:8080`.
 
-<h2>Contributing</h2>
-Contributions are welcome! Feel free to open issues and pull requests.
+Without `finnhub-api-key`, the app and account APIs can still start, but stock-data endpoints return `503 Service Unavailable`.
+Without `alpha-vantage-api-key`, chart data returns `503 Service Unavailable`.
 
+The backend uses bounded, in-memory Caffeine caches for Finnhub responses: quotes
+expire after 30 seconds, searches and news after 5 minutes, Alpha Vantage daily candles after 15
+minutes, and company profiles after 24 hours. Additional stock datasets are
+cached for 15 minutes, except market status (30 seconds). Caches are per backend
+instance and are cleared on restart; provider failures are not cached.
+Stock search updates as you type with a short debounce. Successful search lists
+are also cached in the browser's memory for five minutes.
 
-<h2>License</h2>
-This project is licensed under the MIT License - see the LICENSE file for details.
+The **Stock data** tab loads one dataset at a time: financial metrics, peers,
+recommendations, earnings, filings, reported financials, insider activity,
+lobbying, government spending, patents, visa applications, market status,
+holidays, exchange symbols, market news, and earnings, IPO and FDA calendars.
+Filters default to US exchanges and recent date ranges. Coverage, history, and
+access depend on the Finnhub account and dataset. Alpha Vantage's free daily
+series contains the latest 100 trading days; longer daily history requires a
+premium subscription and is not requested by this app. Live trade
+streaming is not yet implemented.
 
+## API
 
+- `GET /api/stocks/search?q=AAPL`
+- `GET /api/stocks/{symbol}/quote`
+- `GET /api/stocks/{symbol}/profile`
+- `GET /api/stocks/{symbol}/candles?from=2025-01-01&to=2025-12-31`
+- `GET /api/stocks/{symbol}/news`
+- `GET /api/stock-features/companies/{symbol}/{feature}` for company datasets
+- `GET /api/stock-features/market/{feature}` for market datasets
+- `POST /api/users` and `POST /api/auth` for registration and login
+- `GET /api/auth` and `PUT /api/users/stocks` for authenticated account data
+- `/api/profile` for profiles and profile updates
+
+The backend preserves the existing MongoDB `users` and `profiles` collections. User passwords are BCrypt hashes, and the API accepts the existing `x-auth-token` header.

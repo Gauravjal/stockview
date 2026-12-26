@@ -1,102 +1,99 @@
-import React from "react";
-import { useState } from "react";
-import { FcSearch } from "react-icons/fc";
+import React, { useContext, useEffect, useState } from "react";
 import { connect } from "react-redux";
-import { MdClear } from "react-icons/md";
-import { MdLogout } from "react-icons/md";
+import { MdClear, MdLogout } from "react-icons/md";
 import { FaSearch } from "react-icons/fa";
-import DisplayBestMatches from "./DisplayBestMatches.jsx";
-import { logout } from "../actions/auth.js";
-import { searchSymbol } from "../API/stockAPI.js";
 import PropTypes from "prop-types";
-function Search({ isAuthenticated, logout, auth: { user } }) {
-  const [input, setInput] = useState("");
-  const [bestMatches, setBestMatches] = useState([]);
-  function clear() {
-    setInput("");
-    setBestMatches([]);
-  }
+import DisplayBestMatches from "./DisplayBestMatches";
+import StockContext from "./context/StockContext";
+import { logout } from "../actions/auth";
+import { searchSymbol } from "../API/stockAPI";
 
-  const updateBestMatches = async (e) => {
-    e.preventDefault();
-    try {
-      if (input) {
-        // const searchResults = await searchSymbol(input);
-        // const result = searchResults.result;
-        const kkeeyy = "SB9I4MIXG3D7OISQ";
-        let API_CALL = `https://www.alphavantage.co/query?function=SYMBOL_SEARCH&keywords=${input}&apikey=${kkeeyy}`;
-        console.log(API_CALL);
-        await fetch(API_CALL)
-          .then(function (response) {
-            //console.log(response.json);
-            return response.json();
-          })
-          .then(function (detailsa) {
-            console.log("details=", detailsa.bestMatches);
-            setBestMatches(detailsa.bestMatches);
-          });
-      }
-    } catch (error) {
-      setBestMatches([]);
-      console.log(error);
+function Search({ isAuthenticated, logout }) {
+  const { setStockSymbol } = useContext(StockContext);
+  const [input, setInput] = useState("");
+  const [open, setOpen] = useState(false);
+  const [state, setState] = useState({ status: "idle", matches: [] });
+
+  useEffect(() => {
+    const query = input.trim();
+    if (!query || !open) {
+      setState({ status: "idle", matches: [] });
+      return undefined;
     }
+    if (!/^[a-zA-Z0-9 .-]{1,64}$/.test(query)) {
+      setState({ status: "invalid", matches: [] });
+      return undefined;
+    }
+    let active = true;
+    const controller = new AbortController();
+    setState({ status: "loading", matches: [] });
+    const timeout = setTimeout(async () => {
+      try {
+        const result = await searchSymbol(query, controller.signal);
+        if (active) setState({ status: "ready", matches: result.result.filter((item) => item.symbol) });
+      } catch (error) {
+        if (active && !controller.signal.aborted) {
+          setState({ status: "error", matches: [], message: error.response?.data?.msg });
+        }
+      }
+    }, 350);
+    return () => {
+      active = false;
+      clearTimeout(timeout);
+      controller.abort();
+    };
+  }, [input, open]);
+
+  const selectSymbol = (symbol) => {
+    setStockSymbol(symbol);
+    setInput("");
+    setOpen(false);
   };
+  const showResults = open && input.trim();
 
   return (
-    <div className=" mx-auto place-content-center relative flex justify-center">
-      <form className="relative mx-auto">
+    <div className="relative order-last flex w-full min-w-0 items-center gap-2 sm:order-none sm:mx-auto sm:w-auto sm:flex-1 sm:justify-center">
+      <form className="relative w-full sm:max-w-md" onSubmit={(event) => {
+        event.preventDefault();
+        if (state.matches.length) selectSymbol(state.matches[0].symbol);
+      }}>
+        <FaSearch aria-hidden="true" className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" />
         <input
-          type="text"
+          type="search"
           value={input}
-          style={{}}
-          className="shadow border rounded py-2 px-3 text-gray focus:outline-none focus:shadow-outline"
-          placeholder="Search stock..."
-          onChange={(event) => setInput(event.target.value)}
-          onKeyPress={(event) => {
-            if (event.key === "Enter") {
-              event.preventDefault();
-              updateBestMatches; // Corrected callback execution
-            }
-          }}
+          maxLength={64}
+          aria-label="Search stocks"
+          aria-autocomplete="list"
+          aria-expanded={Boolean(showResults && state.matches.length)}
+          aria-controls="stock-search-results"
+          className="w-full rounded-xl border border-slate-200 bg-slate-50 py-3 pl-11 pr-10 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 hover:border-slate-300 focus:border-emerald-400 focus:bg-white focus:ring-4 focus:ring-emerald-100"
+          placeholder="Search stocks or companies"
+          onFocus={() => setOpen(true)}
+          onChange={(event) => { setInput(event.target.value); setOpen(true); }}
+          onKeyDown={(event) => { if (event.key === "Escape") setOpen(false); }}
         />
-
         {input && (
-          <button
-            className="absolute top-3 right-3 px-1"
-            style={{ top: "50%", transform: "translateY(-50%)", right: "8px" }}
-            onClick={clear}
-          >
-            <MdClear style={{ color: "#76d18f" }} />
+          <button type="button" aria-label="Clear search" onClick={() => { setInput(""); setOpen(false); }}
+            className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-800">
+            <MdClear />
           </button>
         )}
-        <button
-          type="button"
-          className="absolute top-3 right-3"
-          style={{
-            top: "50%",
-            transform: "translateY(-50%)",
-            right: "36px",
-          }}
-          onClick={updateBestMatches}
-        >
-          <FaSearch style={{ color: "#76d18f" }} className="fill-current" />
-        </button>
-
-        {input && bestMatches?.length > 0 ? (
-          <DisplayBestMatches
-            bestMatches={bestMatches}
-            setBestMatches={setBestMatches}
-          />
-        ) : null}
+        {showResults && state.status === "ready" && state.matches.length > 0 && (
+          <DisplayBestMatches bestMatches={state.matches} onSelect={selectSymbol} />
+        )}
+        {showResults && state.status !== "idle" && !(state.status === "ready" && state.matches.length > 0) && (
+          <div role={state.status === "error" || state.status === "invalid" ? "alert" : "status"}
+            className="absolute left-0 right-0 top-full z-50 mt-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-600 shadow-xl">
+            {state.status === "loading" && "Searching..."}
+            {state.status === "ready" && "No matching stocks found."}
+            {state.status === "invalid" && "Use letters, numbers, spaces, dots or hyphens."}
+            {state.status === "error" && (state.message || "Search is unavailable. Please try again.")}
+          </div>
+        )}
       </form>
-
       {isAuthenticated && (
-        <button
-          style={{ color: "#76d18f",border:'1px solid 76d18f' }}
-          className="btn btn-sm rounded-md shadow ml-auto"
-          onClick={logout}
-        >
-          <MdLogout />
+        <button type="button" aria-label="Log out" title="Log out" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-slate-200 text-lg text-slate-500 transition hover:border-emerald-200 hover:bg-emerald-50 hover:text-emerald-700 focus:outline-none focus:ring-4 focus:ring-emerald-100" onClick={logout}>
+          <MdLogout aria-hidden="true" />
         </button>
       )}
     </div>
@@ -104,13 +101,9 @@ function Search({ isAuthenticated, logout, auth: { user } }) {
 }
 
 Search.propTypes = {
-  auth: PropTypes.object.isRequired,
   logout: PropTypes.func.isRequired,
   isAuthenticated: PropTypes.bool,
 };
 
-const mapStateToProps = (state) => ({
-  auth: state.auth,
-  isAuthenticated: state.auth.isAuthenticated,
-});
-export default connect(mapStateToProps, { logout })(Search);
+export { Search };
+export default connect((state) => ({ isAuthenticated: state.auth.isAuthenticated }), { logout })(Search);

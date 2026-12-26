@@ -41,7 +41,7 @@ export const mockSearchResults = {
     shareOutstanding: 4375.47998046875,
     ticker: "AAPL",
     weburl: "https://www.apple.com/",
-    logo: "https://static.finnhub.io/logo/87cb30d8-80df-11ea-8951-00000000092a.png",
+    logo: "/trend.png",
     finnhubIndustry: "Technology",
   };
   

@@ -12,15 +12,18 @@ export default class SmallChart extends React.Component {
   }
 
   componentDidMount() {
-    // axios.get(`https://query1.finance.yahoo.com/v8/finance/chart/${this.props.symbol}?region=US&lang=en-US&includePrePost=false&interval=1d&range=5d&corsDomain=finance.yahoo.com&.tsrc=finance`)
-    axios.get(`https://query1.finance.yahoo.com/v8/finance/chart/EIM.IC?region=US&lang=en-US&includePrePost=false&interval=1d&range=5d&corsDomain=finance.yahoo.com&.tsrc=finance`)
+    const to = new Date();
+    const from = new Date(to);
+    from.setDate(from.getDate() - 5);
+    axios.get(`/api/stocks/${encodeURIComponent(this.props.symbol)}/candles`, {
+      params: {
+        from: from.toISOString().slice(0, 10),
+        to: to.toISOString().slice(0, 10),
+      },
+    })
       .then(res => {
-        console.log(res.data.chart.result[0])
-        const timestamps = res.data.chart.result[0].timestamp;
-        const values = res.data.chart.result[0].indicators.quote[0].close;
-        console.log(timestamps);
-        console.log(values);
-
+        const { t: timestamps = [], c: values = [] } = res.data;
+        if (!timestamps.length || !values.length) return;
         this.setState({ change: values[values.length-1]/values[0] });
 
         let chartData = [["Timestamp", "Price"]]
@@ -28,10 +31,9 @@ export default class SmallChart extends React.Component {
           (element, index) =>  {
             const date = new Date(element*1000); // Unix time in ms
             const prettyDate = date.toDateString()
-            chartData.push([prettyDate,values[index]])
+            if (values[index] != null) chartData.push([prettyDate,values[index]])
           }
           );
-          console.log(chartData)
           this.setState({ chartData });
       })
       

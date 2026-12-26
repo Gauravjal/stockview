@@ -1,50 +1,42 @@
-import React, { useState, useEffect, useContext } from "react";
+import React, { useState, useContext } from "react";
 import Search from "./Search.jsx";
 import { AiOutlineBarChart } from "react-icons/ai";
 import { ImNewspaper } from "react-icons/im";
 import { CiViewTable } from "react-icons/ci";
 import { connect } from "react-redux";
 import PropTypes from "prop-types";
-import { mockCompanyDetails } from "../constants/mock.js";
 import Details from "./Details.jsx";
 import Overview from "./Overview.jsx";
 import Chart from "./Chart.jsx";
 import { logout } from "../actions/auth.js";
 import News from "./News.jsx";
-import Watchlist from "./Watchlist.jsx";
 import StockContext from "./context/StockContext";
 import SideBar from "./SideBar.jsx";
+import Login from "./login.jsx";
+import SignUp from "./SignUp.jsx";
+import StockFeatures from "./StockFeatures.jsx";
 function Dashboard({ auth: { isAuthenticated }, logout }) {
   const { stockSymbol } = useContext(StockContext);
   const [toDisplay, setToDisplay] = useState("Chart");
   return (
     <div className="w-full container ">
-      {/* <div className="w-full bg-white nav row-span-1 flex justify-start items-center"> */}
-      <nav style={{boxShadow:'0px 1px 5px #00000033'}} className="border-b-2">
-        <div
-          // style={{ overflowX: "hidden" }}
-          className=" max-w-7xl mx-auto px-4 sm:px-6 lg:px-8"
-        >
-          <div class="xl:w-screen md:w-screen lg:w-screen w-full flex items-center justify-between h-16">
-            <div class="flex-shrink-0">
-              <a href="#" class="flex items-center">
-                {/* <link rel="icon" href="%PUBLIC_URL%/trend.png" /> */}
-                <img class="h-8 w-8" src="/trend.png" alt="Logo"></img>
-                <span
-                  style={{ color: "#76d18f" }}
-                  class=" text-lg font-bold ml-2"
-                >
-                  Stock View
-                </span>
-              </a>
-            </div>
-
-            <SideBar />
-            <Search />
+      <nav aria-label="Main navigation" className="relative z-30 rounded-b-2xl border border-slate-200/80 bg-white shadow-sm">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-3 gap-y-3 px-4 py-4 sm:gap-x-5 sm:px-6">
+          <a href="/" className="group flex shrink-0 items-center gap-3 no-underline">
+            <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-emerald-50 ring-1 ring-emerald-100 transition group-hover:bg-emerald-100">
+              <img className="h-7 w-7 object-contain" src="/trend.png" alt="" />
+            </span>
+            <span className="leading-tight">
+              <span className="block text-lg font-bold tracking-tight text-slate-900">Stock<span className="text-emerald-600">View</span></span>
+              <span className="block text-xs font-medium text-slate-500">Market dashboard</span>
+            </span>
+          </a>
+          <div className="ml-auto flex items-center gap-2 sm:order-last sm:ml-0">
+            {isAuthenticated ? <SideBar /> : <><Login /><SignUp /></>}
           </div>
+          <Search />
         </div>
       </nav>
-      {/* </div> */}
 
       <div className="">
         <div className="">
@@ -88,12 +80,20 @@ function Dashboard({ auth: { isAuthenticated }, logout }) {
               />
               News
             </button>
+            <button
+              className="hover:transform hover:scale-105 transition duration-300"
+              style={{ color: toDisplay === "Stock data" ? "#76d18f" : "" }}
+              onClick={() => setToDisplay("Stock data")}
+            >
+              Stock data
+            </button>
           </div>
           <hr></hr>
           <div className="bg-white">
             {toDisplay === "Chart" && <Chart />}
             {toDisplay === "News" && <News />}
             {toDisplay === "Fundamentals" && <Details />}
+            {toDisplay === "Stock data" && <StockFeatures />}
             {/* <Chart/> */}
             {/* <News/> */}
           </div>
@@ -116,4 +116,5 @@ Dashboard.propTypes = {
 const mapStateToProps = (state) => ({
   auth: state.auth,
 });
+export { Dashboard };
 export default connect(mapStateToProps, { logout })(Dashboard);
