@@ -22,6 +22,7 @@ public class StockCacheConfig {
                 stockCache("stockQuote", Duration.ofSeconds(30), 500),
                 stockCache("stockProfile", Duration.ofHours(24), 500),
                 stockCache("alphaDailyHistory", Duration.ofMinutes(15), 50),
+                stockCache("alphaEarnings", Duration.ofMinutes(15), 50),
                 stockCache("stockNews", Duration.ofMinutes(5), 100),
                 stockCache("stockFeatures", Duration.ofMinutes(15), 200),
                 stockCache("marketStatus", Duration.ofSeconds(30), 50)));
