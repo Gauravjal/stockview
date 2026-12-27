@@ -536,13 +536,13 @@ function SeriesSection({ series }) {
 }
 
 function ObjectFields({ value, onSelectSymbol, depth = 0 }) {
-  const entries = Object.entries(value);
+  const entries = Object.entries(value).sort(([a], [b]) => (a === "series" ? -1 : b === "series" ? 1 : 0));
   if (!entries.length) return <p className="text-sm text-slate-500">No data available.</p>;
   return (
     <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
       {entries.map(([key, item]) => (
         <div key={key} className={item && typeof item === "object" ? "sm:col-span-2 lg:col-span-3" : "min-w-0 rounded-lg bg-slate-50 p-3"}>
-          {key === "series" && isSeriesObject(item) ? <SeriesSection series={item} /> : item && typeof item === "object" ? (
+          {key === "series" && isSeriesObject(item) ? <SeriesSection series={item} /> : key === "metric" && item && typeof item === "object" && !Array.isArray(item) ? (<div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><div className="mb-4 flex items-center justify-between gap-3"><h3 className="text-base font-bold text-slate-800">Key metrics</h3><span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-600 tabular-nums">{Object.keys(item).length} metrics</span></div><dl className="grid gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">{Object.entries(item).map(([metricKey, metricVal]) => (<div key={metricKey} className="min-w-0 rounded-xl border border-slate-100 bg-slate-50/70 p-3.5 transition-colors hover:border-emerald-200 hover:bg-emerald-50/30"><dt className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">{formatLabel(metricKey)}</dt><dd className="mt-1.5 break-words text-base font-bold tabular-nums text-slate-900">{renderValue(metricVal, metricKey)}</dd></div>))}</dl></div>) : item && typeof item === "object" ? (
             <details open={depth === 0 || undefined} className="rounded-lg border border-slate-100 bg-slate-50 p-3">
               <summary className="cursor-pointer text-sm font-semibold text-slate-700">{formatLabel(key)}</summary>
               <div className="mt-3">
@@ -562,7 +562,7 @@ function ObjectFields({ value, onSelectSymbol, depth = 0 }) {
   );
 }
 
-function Result({ data, onSelectSymbol, depth = 0 }) {
+function Result({ data, onSelectSymbol, depth = 0, showCharts = true }) {
   const [page, setPage] = useState(0);
   const [viewMode, setViewMode] = useState("chart");
   useEffect(() => {
@@ -587,7 +587,7 @@ function Result({ data, onSelectSymbol, depth = 0 }) {
               <p className="text-xs font-medium text-slate-500">
                 Showing {page * 20 + 1}–{Math.min((page + 1) * 20, data.length)} of {data.length} records
               </p>
-              {depth === 0 && numericColumns.length > 0 && (
+              {depth === 0 && showCharts && numericColumns.length > 0 && (
                 <div
                   role="group"
                   aria-label="Data view"
@@ -620,7 +620,7 @@ function Result({ data, onSelectSymbol, depth = 0 }) {
                 </div>
               )}
             </div>
-            {viewMode === "chart" && numericColumns.length > 0 ? (
+            {showCharts && viewMode === "chart" && numericColumns.length > 0 ? (
               <ChartGrid rows={data} columns={columns} />
             ) : (
               <div className="stock-table-wrap overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
@@ -703,7 +703,7 @@ function Result({ data, onSelectSymbol, depth = 0 }) {
             </table>
           </div>
         )}
-        {data.length > 20 && viewMode !== "chart" && (
+        {data.length > 20 && (!showCharts || viewMode !== "chart") && (
           <div className="flex items-center justify-between gap-3 py-4 text-sm text-slate-600">
             <button className="rounded-lg border px-3 py-2 disabled:opacity-40" disabled={page === 0} onClick={() => setPage(page - 1)}>Previous</button>
             <span>Page {page + 1} of {Math.ceil(data.length / 20)}</span>
@@ -823,7 +823,7 @@ export default function StockFeatures({ category } = {}) {
       </p>
       {state.loading ? <p role="status" className="rounded-xl bg-slate-50 p-5 text-slate-500">Loading stock data…</p> : state.error ? (
         <p role="alert" className="rounded-xl border border-red-100 bg-red-50 p-4 text-sm text-red-700">{state.error}</p>
-      ) : <Result data={state.data} onSelectSymbol={setStockSymbol} />}
+      ) : <Result data={state.data} onSelectSymbol={setStockSymbol} showCharts={feature.id !== "filings"} />}
     </div>
   );
 }

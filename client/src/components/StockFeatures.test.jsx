@@ -181,5 +181,5 @@ test("renders metrics series with Quarterly/Annual and Chart/Table toggles defau
   const headers = within(matrixTable)
     .getAllByRole("columnheader")
     .map((el) => el.textContent);
-  expect(headers).toEqual(["Metric", "2024-09-30", "2023-09-30"]);
+  expect(headers).toEqual(["Metric", "2024-09-30", "2023-09-30"]); }); test("renders SEC filings table-only without Chart/Table toggle", async () => { axios.get.mockResolvedValueOnce({ data: { metric: { pe: 25 } } }).mockResolvedValueOnce({ data: [ { accessNumber: "0000320193-24-000123", symbol: "AAPL", cik: "320193", form: "10-K", filedDate: "2024-11-01 00:00:00", acceptedDate: "2024-11-01 06:01:36", year: 2024 }, { accessNumber: "0000320193-24-000100", symbol: "AAPL", cik: "320193", form: "10-Q", filedDate: "2024-08-02 00:00:00", acceptedDate: "2024-08-02 06:00:12", year: 2024 } ] }); renderFeatures(); await screen.findByText("25"); fireEvent.change(screen.getByLabelText("Stock data"), { target: { value: "filings" } }); const table = await screen.findByRole("table"); expect(table).toBeInTheDocument(); expect(screen.queryByRole("group", { name: "Data view" })).not.toBeInTheDocument(); expect(screen.queryByTestId("feature-chart")).not.toBeInTheDocument(); expect(within(table).getByText("10-K")).toBeInTheDocument();
 });
