@@ -136,6 +136,9 @@ function Chart() {
   const [eventRetry, setEventRetry] = useState(0);
   const [interval, setInterval] = useState(365);
   const [chartType, setChartType] = useState("candlestick");
+  const [scaleMode, setScaleMode] = useState("linear");
+  const [isExpanded, setIsExpanded] = useState(false);
+  const chartHeight = isExpanded ? 640 : 430;
 
   useEffect(() => {
     let active = true;
@@ -208,10 +211,26 @@ function Chart() {
   const options = {
     chart: {
       type: chartType,
-      height: 430,
+      height: chartHeight,
       fontFamily: "inherit",
-      toolbar: { show: false },
-      zoom: { enabled: false },
+      toolbar: {
+        show: true,
+        autoSelected: "zoom",
+        tools: {
+          download: true,
+          selection: true,
+          zoom: true,
+          zoomin: true,
+          zoomout: true,
+          pan: true,
+          reset: true,
+        },
+      },
+      zoom: {
+        enabled: true,
+        type: "xy",
+        autoScaleYaxis: true,
+      },
       animations: { enabled: false },
       background: "transparent",
     },
@@ -260,6 +279,7 @@ function Chart() {
     },
     yaxis: {
       opposite: true,
+      logarithmic: scaleMode === "log",
       tooltip: { enabled: true },
       crosshairs: {
         show: true,
@@ -411,6 +431,32 @@ function Chart() {
                   Area
                 </button>
               </div>
+              <div className="chart-mode-toggle" role="group" aria-label="Price scale">
+                <button
+                  type="button"
+                  className={scaleMode === "linear" ? "is-active" : ""}
+                  aria-pressed={scaleMode === "linear"}
+                  onClick={() => setScaleMode("linear")}
+                >
+                  Linear
+                </button>
+                <button
+                  type="button"
+                  className={scaleMode === "log" ? "is-active" : ""}
+                  aria-pressed={scaleMode === "log"}
+                  onClick={() => setScaleMode("log")}
+                >
+                  Log
+                </button>
+              </div>
+              <button
+                type="button"
+                className="chart-expand-btn"
+                aria-pressed={isExpanded}
+                onClick={() => setIsExpanded((prev) => !prev)}
+              >
+                {isExpanded ? "Compact" : "Expand"}
+              </button>
               <div className="chart-ranges" aria-label="Chart range">
                 {ranges.map(([label, days]) => (
                   <button key={label} type="button" className={interval === days ? "is-active" : ""}
@@ -438,7 +484,7 @@ function Chart() {
             </fieldset>
           </div>
           <p className="chart-hint">
-            Range change compares the first and last close. Alpha Vantage free data includes the latest 100 trading days. Events on non-trading days appear on the next candle.
+            Range change compares the first and last close. Alpha Vantage free data includes the latest 100 trading days. Events on non-trading days appear on the next candle. Drag to zoom, pan, or scroll the chart toolbar to scale like TradingView; use Reset to restore the full view.
           </p>
           {eventState.loading && <p role="status" className="px-6 pb-2 text-sm text-slate-500">Loading events...</p>}
           {failed.length > 0 && (
@@ -448,7 +494,7 @@ function Chart() {
             </p>
           )}
           <div className="chart-plot">
-            <ReactApexChart options={options} series={series} type={chartType} height={430} />
+            <ReactApexChart options={options} series={series} type={chartType} width="100%" height={chartHeight} />
           </div>
           {visibleGroups.length > 0 ? (
             <div className="chart-events-panel">

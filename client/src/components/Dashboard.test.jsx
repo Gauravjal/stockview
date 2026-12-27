@@ -43,3 +43,15 @@ test("highlights the selected stock section", () => {
   expect(screen.getByRole("button", { name: "News" })).toHaveAttribute("aria-current", "page");
   expect(screen.getByRole("button", { name: "Chart" })).not.toHaveAttribute("aria-current");
 });
+
+test("renders split data tabs instead of Stock data and activates Filings & Insiders", () => {
+  renderDashboard(false);
+  expect(screen.queryByRole("button", { name: "Stock data" })).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Financials" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Filings & Insiders" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Company Intel" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Market" })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Filings & Insiders" }));
+  expect(screen.getByRole("button", { name: "Filings & Insiders" })).toHaveAttribute("aria-current", "page");
+});
+

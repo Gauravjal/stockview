@@ -173,3 +173,22 @@ test("preserves available events when a source fails and retries", async () => {
   await screen.findByText(/No available events/);
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 });
+
+test("supports interactive scaling, log scale, and expanded height", async () => {
+  fetchHistoricalData.mockResolvedValue({
+    s: "ok", t: [1736121600, 1736208000], o: [10, 12], h: [13, 14], l: [9, 11], c: [12, 13],
+  });
+  render(<StockContext.Provider value={{ stockSymbol: "AAPL" }}><Chart /></StockContext.Provider>);
+  expect(await screen.findByTestId("chart")).toHaveTextContent("2 candles");
+  expect(mockChartProps.options.chart.zoom.enabled).toBe(true);
+  expect(mockChartProps.options.chart.zoom.autoScaleYaxis).toBe(true);
+  expect(mockChartProps.options.chart.toolbar.show).toBe(true);
+  const logButton = screen.getByRole("button", { name: "Log" });
+  fireEvent.click(logButton);
+  expect(logButton).toHaveAttribute("aria-pressed", "true");
+  expect(mockChartProps.options.yaxis.logarithmic).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: "Expand" }));
+  expect(mockChartProps.height).toBe(640);
+  fireEvent.click(screen.getByRole("button", { name: "Compact" }));
+  expect(mockChartProps.height).toBe(430);
+});
