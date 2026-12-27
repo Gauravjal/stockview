@@ -126,6 +126,22 @@ body {
   background: #fff;
   box-shadow: 0 2px 8px rgba(20, 57, 43, .09);
 }
+.chart-expand-btn {
+  padding: .48rem .85rem;
+  border: 1px solid #e6eee9;
+  border-radius: .75rem;
+  color: #74887f;
+  background: #f4f8f5;
+  font-size: .75rem;
+  font-weight: 700;
+  transition: background .2s, border-color .2s, color .2s, box-shadow .2s;
+}
+.chart-expand-btn:hover, .chart-expand-btn[aria-pressed="true"] {
+  border-color: #b7dccb;
+  color: #087c52;
+  background: #fff;
+  box-shadow: 0 2px 8px rgba(20, 57, 43, .09);
+}
 .chart-stats {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -179,6 +195,22 @@ body {
   border-radius: .9rem !important;
   background: rgba(255, 255, 255, .97) !important;
   box-shadow: 0 14px 36px rgba(15, 23, 42, .12) !important;
+}
+.chart-plot .apexcharts-toolbar {
+  top: 4px !important;
+  right: 8px !important;
+  padding: 2px 6px;
+  border: 1px solid #e6eee9;
+  border-radius: .65rem;
+  background: rgba(255, 255, 255, .92);
+  box-shadow: 0 2px 8px rgba(20, 57, 43, .06);
+}
+.chart-plot .apexcharts-toolbar svg {
+  fill: #647b70;
+}
+.chart-plot .apexcharts-toolbar svg:hover,
+.chart-plot .apexcharts-selected svg {
+  fill: #087c52 !important;
 }
 .chart-tooltip { min-width: 200px; padding: .75rem .9rem; color: #1b382e; font-size: .76rem; }
 .chart-tooltip-header { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin-bottom: .55rem; padding-bottom: .45rem; border-bottom: 1px solid #eef3f0; }
