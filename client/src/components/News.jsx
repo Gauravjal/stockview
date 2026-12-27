@@ -29,7 +29,7 @@ function NewsCard({ item }) {
   return (
     <article className="group flex h-full flex-col overflow-hidden rounded-2xl border border-slate-100 bg-white shadow-sm transition hover:-translate-y-1 hover:shadow-lg">
       {image && !imageFailed ? (
-        <img src={image} alt="" loading="lazy" onError={() => setImageFailed(true)} className="h-44 w-full bg-slate-100 object-cover" />
+        <div className="flex aspect-[16/9] w-full items-center justify-center bg-slate-50 p-3"><img src={image} alt="" loading="lazy" onError={() => setImageFailed(true)} className="h-full w-full object-contain" /></div>
       ) : (
         <div className="flex h-44 items-center justify-center bg-gradient-to-br from-emerald-50 to-slate-100 text-emerald-300"><FiImage size={34} aria-hidden="true" /></div>
       )}
