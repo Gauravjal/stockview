@@ -2,7 +2,7 @@ import React, { useState, useContext } from "react";
 import Search from "./Search.jsx";
 import { AiOutlineBarChart } from "react-icons/ai";
 import { ImNewspaper } from "react-icons/im";
-import { FiGrid, FiLayers } from "react-icons/fi";
+import { FiBriefcase, FiFileText, FiGlobe, FiGrid, FiTrendingUp } from "react-icons/fi";
 import { connect } from "react-redux";
 import PropTypes from "prop-types";
 import Details from "./Details.jsx";
@@ -22,7 +22,10 @@ function Dashboard({ auth: { isAuthenticated }, logout }) {
     { label: "Chart", icon: AiOutlineBarChart },
     { label: "Fundamentals", icon: FiGrid },
     { label: "News", icon: ImNewspaper },
-    { label: "Stock data", icon: FiLayers },
+    { label: "Financials", icon: FiTrendingUp },
+    { label: "Filings & Insiders", icon: FiFileText },
+    { label: "Company Intel", icon: FiBriefcase },
+    { label: "Market", icon: FiGlobe },
   ];
   return (
     <div className="dashboard-shell">
@@ -66,7 +69,10 @@ function Dashboard({ auth: { isAuthenticated }, logout }) {
           {toDisplay === "Chart" && <Chart />}
           {toDisplay === "News" && <News />}
           {toDisplay === "Fundamentals" && <Details />}
-          {toDisplay === "Stock data" && <StockFeatures />}
+          {toDisplay === "Financials" && <StockFeatures category="financials" />}
+          {toDisplay === "Filings & Insiders" && <StockFeatures category="filings" />}
+          {toDisplay === "Company Intel" && <StockFeatures category="intel" />}
+          {toDisplay === "Market" && <StockFeatures category="market" />}
         </div>
       </main>
     </div>
