@@ -1,5 +1,6 @@
 import React, { useContext, useEffect, useState } from "react";
 import axios from "axios";
+import ReactApexChart from "react-apexcharts";
 import StockContext from "./context/StockContext";
 
 export const FEATURE_CATEGORIES = {
@@ -31,6 +32,32 @@ const FEATURES = [
   { id: "fda-calendar", label: "FDA advisory calendar", scope: "market", category: "market" },
 ];
 
+const LABEL_KEYS = [
+  "period",
+  "filedDate",
+  "acceptedDate",
+  "date",
+  "transactionDate",
+  "fiscalDateEnding",
+  "reportedDate",
+  "year",
+  "quarter",
+  "symbol",
+  "name",
+];
+
+const ID_KEYS = new Set(["cik", "id", "accessnumber", "accessionnumber"]);
+
+const BADGE_KEYS = new Set([
+  "form",
+  "type",
+  "status",
+  "rating",
+  "transactioncode",
+  "symbol",
+  "action",
+]);
+
 function formatLabel(label) {
   return label
     .replace(/([a-z])([A-Z])/g, "$1 $2")
@@ -38,14 +65,217 @@ function formatLabel(label) {
     .replace(/^./, (letter) => letter.toUpperCase());
 }
 
-function renderValue(value) {
+function toNumeric(value) {
+  if (value === null || value === undefined || typeof value === "boolean") return null;
+  if (typeof value === "string" && value.trim() === "") return null;
+  const num = Number(value);
+  return Number.isFinite(num) ? num : null;
+}
+
+function findLabelKey(columns, rows) {
+  for (const candidate of LABEL_KEYS) {
+    const match = columns.find((col) => col.toLowerCase() === candidate.toLowerCase());
+    if (match && rows.some((row) => row && row[match] !== null && row[match] !== undefined && String(row[match]).trim() !== "")) {
+      return match;
+    }
+  }
+  return null;
+}
+
+function formatCompactNumber(value) {
+  const num = toNumeric(value);
+  if (num === null) return "—";
+  const abs = Math.abs(num);
+  if (abs >= 1e9) return `${(num / 1e9).toFixed(abs >= 1e10 ? 1 : 2).replace(/\.0+$/, "")}B`;
+  if (abs >= 1e6) return `${(num / 1e6).toFixed(abs >= 1e7 ? 1 : 2).replace(/\.0+$/, "")}M`;
+  if (abs >= 1e3) return `${(num / 1e3).toFixed(abs >= 1e4 ? 1 : 2).replace(/\.0+$/, "")}K`;
+  return new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 }).format(num);
+}
+
+function formatShortLabel(raw) {
+  if (raw === null || raw === undefined || raw === "") return "";
+  const str = String(raw).trim();
+  const isoMatch = str.match(/^(\d{4}-\d{2}-\d{2})[ T]\d{2}:\d{2}/);
+  const dateStr = isoMatch ? isoMatch[1] : str;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
+    const parsed = new Date(`${dateStr}T00:00:00Z`);
+    if (!Number.isNaN(parsed.getTime())) {
+      const mon = parsed.toLocaleString("en-US", { month: "short", timeZone: "UTC" });
+      const yr = String(parsed.getUTCFullYear()).slice(-2);
+      return `${mon} '${yr}`;
+    }
+    return dateStr;
+  }
+  return str.length > 12 ? `${str.slice(0, 11)}…` : str;
+}
+
+function isBadgeColumn(key) {
+  return BADGE_KEYS.has(String(key).toLowerCase());
+}
+
+function getNumericColumns(columns, rows) {
+  const minCount = rows.length === 1 ? 1 : 2;
+  return columns.filter((col) => {
+    if (ID_KEYS.has(col.toLowerCase())) return false;
+    let count = 0;
+    for (const row of rows) {
+      if (row && toNumeric(row[col]) !== null) {
+        count += 1;
+        if (count >= minCount) return true;
+      }
+    }
+    return false;
+  });
+}
+
+function renderValue(value, key) {
   if (value === null || value === undefined || value === "") return "—";
   if (typeof value === "boolean") return value ? "Yes" : "No";
   if (typeof value === "number") return new Intl.NumberFormat(undefined, { maximumFractionDigits: 4 }).format(value);
   if (typeof value === "string" && /^https?:\/\//i.test(value)) {
-    return <a className="text-emerald-700 underline" href={value} target="_blank" rel="noopener noreferrer">Open link ↗</a>;
+    return (
+      <a
+        className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700 transition-colors hover:bg-emerald-100"
+        href={value}
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        Open link ↗
+      </a>
+    );
+  }
+  if (key && isBadgeColumn(key)) {
+    const lower = key.toLowerCase();
+    const isHighlight = lower === "symbol" || lower === "form";
+    return (
+      <span
+        className={
+          isHighlight
+            ? "inline-block rounded-md bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-800"
+            : "inline-block rounded-md bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-700"
+        }
+      >
+        {String(value)}
+      </span>
+    );
   }
   return String(value);
+}
+
+function ChartGrid({ rows, columns }) {
+  const numericColumns = getNumericColumns(columns, rows).slice(0, 9);
+  const labelKey = findLabelKey(columns, rows);
+
+  let orderedRows = rows;
+  if (labelKey && rows.length > 1) {
+    const firstDate = Date.parse(String(rows[0]?.[labelKey] || ""));
+    const lastDate = Date.parse(String(rows[rows.length - 1]?.[labelKey] || ""));
+    if (!Number.isNaN(firstDate) && !Number.isNaN(lastDate) && firstDate > lastDate) {
+      orderedRows = [...rows].reverse();
+    }
+  }
+
+  const categories = orderedRows.map((row, idx) =>
+    labelKey ? formatShortLabel(row[labelKey]) : `#${idx + 1}`
+  );
+  const exactLabels = orderedRows.map((row, idx) =>
+    labelKey ? String(row[labelKey] ?? `#${idx + 1}`) : `#${idx + 1}`
+  );
+
+  return (
+    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      {numericColumns.map((col) => {
+        const seriesData = orderedRows.map((row) => toNumeric(row[col]));
+        const validValues = seriesData.filter((v) => v !== null);
+        const latestValue = validValues.length ? validValues[validValues.length - 1] : null;
+        const latestColor = latestValue !== null && latestValue < 0 ? "text-rose-600" : "text-emerald-700";
+
+        const options = {
+          chart: {
+            type: "bar",
+            toolbar: { show: false },
+            zoom: { enabled: false },
+            fontFamily: "inherit",
+            animations: { enabled: false },
+          },
+          plotOptions: {
+            bar: {
+              borderRadius: 4,
+              borderRadiusApplication: "end",
+              columnWidth: "58%",
+              colors: {
+                ranges: [
+                  { from: -Infinity, to: -0.000001, color: "#e11d48" },
+                  { from: 0, to: Infinity, color: "#059669" },
+                ],
+              },
+            },
+          },
+          dataLabels: { enabled: false },
+          legend: { show: false },
+          grid: {
+            borderColor: "#eef3ef",
+            strokeDashArray: 4,
+            yaxis: { lines: { show: true } },
+            xaxis: { lines: { show: false } },
+            padding: { left: 4, right: 4, top: 0, bottom: 0 },
+          },
+          xaxis: {
+            categories,
+            axisBorder: { show: false },
+            axisTicks: { show: false },
+            labels: {
+              style: { colors: "#7c9186", fontSize: "10px" },
+              rotate: 0,
+              trim: true,
+              hideOverlappingLabels: true,
+            },
+          },
+          yaxis: {
+            labels: { show: false },
+          },
+          annotations: {
+            yaxis: [
+              {
+                y: 0,
+                borderColor: "#cbd5e1",
+                strokeDashArray: 0,
+                borderWidth: 1,
+              },
+            ],
+          },
+          tooltip: {
+            y: {
+              formatter: (val) => formatCompactNumber(val),
+            },
+            x: {
+              formatter: (_val, opts) => exactLabels[opts?.dataPointIndex] || "",
+            },
+          },
+        };
+
+        return (
+          <div
+            key={col}
+            className="mini-chart-card rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"
+          >
+            <div className="mb-2 flex items-baseline justify-between gap-2">
+              <h3 className="truncate text-sm font-semibold text-slate-700">{formatLabel(col)}</h3>
+              <span className={`shrink-0 text-sm font-bold tabular-nums ${latestColor}`}>
+                {formatCompactNumber(latestValue)}
+              </span>
+            </div>
+            <ReactApexChart
+              type="bar"
+              height={175}
+              options={options}
+              series={[{ name: formatLabel(col), data: seriesData }]}
+            />
+          </div>
+        );
+      })}
+    </div>
+  );
 }
 
 function ObjectFields({ value, onSelectSymbol, depth = 0 }) {
@@ -66,7 +296,7 @@ function ObjectFields({ value, onSelectSymbol, depth = 0 }) {
           ) : (
             <>
               <dt className="text-xs font-medium uppercase tracking-wide text-slate-500">{formatLabel(key)}</dt>
-              <dd className="mt-1 break-words text-sm font-semibold text-slate-800">{renderValue(item)}</dd>
+              <dd className="mt-1 break-words text-sm font-semibold text-slate-800">{renderValue(item, key)}</dd>
             </>
           )}
         </div>
@@ -77,69 +307,130 @@ function ObjectFields({ value, onSelectSymbol, depth = 0 }) {
 
 function Result({ data, onSelectSymbol, depth = 0 }) {
   const [page, setPage] = useState(0);
-  useEffect(() => setPage(0), [data]);
+  const [viewMode, setViewMode] = useState("table");
+  useEffect(() => {
+    setPage(0);
+    setViewMode("table");
+  }, [data]);
   if (Array.isArray(data)) {
     if (!data.length) return <p className="p-4">No data available.</p>;
     const items = data.slice(page * 20, page * 20 + 20);
     const allObjects = items.every((item) => item && typeof item === "object" && !Array.isArray(item));
     const columns = allObjects
-      ? Array.from(new Set(items.flatMap((item) => Object.keys(item))))
+      ? Array.from(new Set(data.flatMap((item) => (item && typeof item === "object" && !Array.isArray(item) ? Object.keys(item) : []))))
       : [];
+    const numericColumns = allObjects ? getNumericColumns(columns, data) : [];
+    const numericColumnSet = new Set(numericColumns);
     const allSymbols = depth === 0 && items.every((item) => typeof item === "string" && /^[A-Z0-9.-]{1,20}$/.test(item));
     return (
-      <div>
+      <div className="space-y-3">
         {allObjects ? (
-          <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
-            <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
-              <thead className="bg-slate-50">
-                <tr>
-                  {columns.map((key) => (
-                    <th key={key} scope="col" className="whitespace-nowrap px-4 py-3 text-xs font-semibold uppercase tracking-wide text-slate-600">
-                      {formatLabel(key)}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {items.map((item, index) => (
-                  <tr key={page * 20 + index} className="transition-colors hover:bg-emerald-50/40">
-                    {columns.map((key) => {
-                      const cell = item[key];
-                      return (
-                        <td key={key} className="whitespace-nowrap px-4 py-3 align-top text-slate-800">
-                          {cell && typeof cell === "object" ? (
-                            <details className="min-w-[160px]">
-                              <summary className="cursor-pointer font-medium text-emerald-700 hover:underline">
-                                {Array.isArray(cell) ? `View ${cell.length} items` : "View details"}
-                              </summary>
-                              <div className="mt-2 whitespace-normal">
-                                {Array.isArray(cell)
-                                  ? <Result data={cell} onSelectSymbol={onSelectSymbol} depth={depth + 1} />
-                                  : <ObjectFields value={cell} onSelectSymbol={onSelectSymbol} depth={depth + 1} />}
-                              </div>
-                            </details>
-                          ) : renderValue(cell)}
-                        </td>
-                      );
-                    })}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p className="text-xs font-medium text-slate-500">
+                Showing {page * 20 + 1}–{Math.min((page + 1) * 20, data.length)} of {data.length} records
+              </p>
+              {depth === 0 && numericColumns.length > 0 && (
+                <div
+                  role="group"
+                  aria-label="Data view"
+                  className="data-view-toggle inline-flex rounded-full border border-slate-200 bg-slate-100 p-0.5"
+                >
+                  <button
+                    type="button"
+                    aria-pressed={viewMode === "table"}
+                    onClick={() => setViewMode("table")}
+                    className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
+                      viewMode === "table"
+                        ? "bg-white text-emerald-700 shadow-sm"
+                        : "text-slate-600 hover:text-slate-900"
+                    }`}
+                  >
+                    Table
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={viewMode === "chart"}
+                    onClick={() => setViewMode("chart")}
+                    className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
+                      viewMode === "chart"
+                        ? "bg-white text-emerald-700 shadow-sm"
+                        : "text-slate-600 hover:text-slate-900"
+                    }`}
+                  >
+                    Chart
+                  </button>
+                </div>
+              )}
+            </div>
+            {viewMode === "chart" && numericColumns.length > 0 ? (
+              <ChartGrid rows={data} columns={columns} />
+            ) : (
+              <div className="stock-table-wrap overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
+                <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
+                  <thead className="sticky top-0 z-10 bg-slate-50/95 backdrop-blur-sm">
+                    <tr>
+                      {columns.map((key) => (
+                        <th
+                          key={key}
+                          scope="col"
+                          className={`whitespace-nowrap px-4 py-3 text-[11px] font-bold uppercase tracking-wider text-slate-500 ${
+                            numericColumnSet.has(key) ? "text-right" : ""
+                          }`}
+                        >
+                          {formatLabel(key)}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {items.map((item, index) => (
+                      <tr key={page * 20 + index} className="transition-colors even:bg-slate-50/40 hover:bg-emerald-50/50">
+                        {columns.map((key) => {
+                          const cell = item[key];
+                          const isNumeric = numericColumnSet.has(key);
+                          return (
+                            <td
+                              key={key}
+                              className={`whitespace-nowrap px-4 py-3 align-top text-slate-800 ${
+                                isNumeric ? "text-right font-medium tabular-nums" : ""
+                              }`}
+                            >
+                              {cell && typeof cell === "object" ? (
+                                <details className="min-w-[160px]">
+                                  <summary className="cursor-pointer font-medium text-emerald-700 hover:underline">
+                                    {Array.isArray(cell) ? `View ${cell.length} items` : "View details"}
+                                  </summary>
+                                  <div className="mt-2 whitespace-normal text-left">
+                                    {Array.isArray(cell)
+                                      ? <Result data={cell} onSelectSymbol={onSelectSymbol} depth={depth + 1} />
+                                      : <ObjectFields value={cell} onSelectSymbol={onSelectSymbol} depth={depth + 1} />}
+                                  </div>
+                                </details>
+                              ) : renderValue(cell, key)}
+                            </td>
+                          );
+                        })}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </>
         ) : (
-          <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
+          <div className="stock-table-wrap overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
             <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
-              <thead className="bg-slate-50">
+              <thead className="sticky top-0 z-10 bg-slate-50/95 backdrop-blur-sm">
                 <tr>
-                  <th scope="col" className="whitespace-nowrap px-4 py-3 text-xs font-semibold uppercase tracking-wide text-slate-600">
+                  <th scope="col" className="whitespace-nowrap px-4 py-3 text-[11px] font-bold uppercase tracking-wider text-slate-500">
                     {allSymbols ? "Symbol" : "Item"}
                   </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {items.map((item, index) => (
-                  <tr key={page * 20 + index} className="transition-colors hover:bg-emerald-50/40">
+                  <tr key={page * 20 + index} className="transition-colors even:bg-slate-50/40 hover:bg-emerald-50/50">
                     <td className="whitespace-nowrap px-4 py-3 align-top text-slate-800">
                       {typeof item === "string" ? (
                         depth === 0 && /^[A-Z0-9.-]{1,20}$/.test(item) ? (
@@ -155,7 +446,7 @@ function Result({ data, onSelectSymbol, depth = 0 }) {
             </table>
           </div>
         )}
-        {data.length > 20 && (
+        {data.length > 20 && viewMode !== "chart" && (
           <div className="flex items-center justify-between gap-3 py-4 text-sm text-slate-600">
             <button className="rounded-lg border px-3 py-2 disabled:opacity-40" disabled={page === 0} onClick={() => setPage(page - 1)}>Previous</button>
             <span>Page {page + 1} of {Math.ceil(data.length / 20)}</span>
