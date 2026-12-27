@@ -1,4 +1,4 @@
-package com.stockview.common;
+package com.stockview.exception;
 
 import java.util.List;
 import java.util.Map;
