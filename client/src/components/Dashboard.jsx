@@ -68,7 +68,12 @@ function Dashboard({ auth: { isAuthenticated }, logout }) {
         <div className="dashboard-content" key={toDisplay}>
           {toDisplay === "Chart" && <Chart />}
           {toDisplay === "News" && <News />}
-          {toDisplay === "Fundamentals" && <Details />}
+          {toDisplay === "Fundamentals" && (
+      <div className="space-y-6">
+       <Details />
+        <StockFeatures category="fundamentals" />
+        </div>
+      )}
           {toDisplay === "Financials" && <StockFeatures category="financials" />}
           {toDisplay === "Filings & Insiders" && <StockFeatures category="filings" />}
           {toDisplay === "Company Intel" && <StockFeatures category="intel" />}
