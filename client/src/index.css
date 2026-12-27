@@ -288,3 +288,13 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; transition-duration: .01ms !important; }
 }
+
+.data-view-toggle { border-color: #dce9e1; background: #f3f7f5; }
+.data-view-toggle button[aria-pressed="true"] { color: #059669; }
+
+.mini-chart-card { border-color: #dce9e1; transition: box-shadow 0.2s ease, border-color 0.2s ease; }
+.mini-chart-card:hover { border-color: #b7d7c5; box-shadow: 0 8px 24px rgba(5, 150, 105, 0.08); }
+
+.stock-table-wrap { border-color: #dce9e1; }
+.stock-table-wrap thead th { border-bottom: 1px solid #dce9e1; }
+
