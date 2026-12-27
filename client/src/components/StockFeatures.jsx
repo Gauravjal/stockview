@@ -81,21 +81,80 @@ function Result({ data, onSelectSymbol, depth = 0 }) {
   if (Array.isArray(data)) {
     if (!data.length) return <p className="p-4">No data available.</p>;
     const items = data.slice(page * 20, page * 20 + 20);
+    const allObjects = items.every((item) => item && typeof item === "object" && !Array.isArray(item));
+    const columns = allObjects
+      ? Array.from(new Set(items.flatMap((item) => Object.keys(item))))
+      : [];
+    const allSymbols = depth === 0 && items.every((item) => typeof item === "string" && /^[A-Z0-9.-]{1,20}$/.test(item));
     return (
       <div>
-        <div className="grid gap-3">
-          {items.map((item, index) => (
-            <div className="rounded-xl border border-slate-100 bg-white p-4 shadow-sm" key={page * 20 + index}>
-              {typeof item === "string" ? (
-                depth === 0 && /^[A-Z0-9.-]{1,20}$/.test(item) ?
-                  <button className="font-semibold text-emerald-700 hover:underline" onClick={() => onSelectSymbol(item)}>{item}</button>
-                  : renderValue(item)
-              ) : item && typeof item === "object" ? (
-                <ObjectFields value={item} onSelectSymbol={onSelectSymbol} depth={depth} />
-              ) : renderValue(item)}
-            </div>
-          ))}
-        </div>
+        {allObjects ? (
+          <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
+            <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
+              <thead className="bg-slate-50">
+                <tr>
+                  {columns.map((key) => (
+                    <th key={key} scope="col" className="whitespace-nowrap px-4 py-3 text-xs font-semibold uppercase tracking-wide text-slate-600">
+                      {formatLabel(key)}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {items.map((item, index) => (
+                  <tr key={page * 20 + index} className="transition-colors hover:bg-emerald-50/40">
+                    {columns.map((key) => {
+                      const cell = item[key];
+                      return (
+                        <td key={key} className="whitespace-nowrap px-4 py-3 align-top text-slate-800">
+                          {cell && typeof cell === "object" ? (
+                            <details className="min-w-[160px]">
+                              <summary className="cursor-pointer font-medium text-emerald-700 hover:underline">
+                                {Array.isArray(cell) ? `View ${cell.length} items` : "View details"}
+                              </summary>
+                              <div className="mt-2 whitespace-normal">
+                                {Array.isArray(cell)
+                                  ? <Result data={cell} onSelectSymbol={onSelectSymbol} depth={depth + 1} />
+                                  : <ObjectFields value={cell} onSelectSymbol={onSelectSymbol} depth={depth + 1} />}
+                              </div>
+                            </details>
+                          ) : renderValue(cell)}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
+            <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
+              <thead className="bg-slate-50">
+                <tr>
+                  <th scope="col" className="whitespace-nowrap px-4 py-3 text-xs font-semibold uppercase tracking-wide text-slate-600">
+                    {allSymbols ? "Symbol" : "Item"}
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {items.map((item, index) => (
+                  <tr key={page * 20 + index} className="transition-colors hover:bg-emerald-50/40">
+                    <td className="whitespace-nowrap px-4 py-3 align-top text-slate-800">
+                      {typeof item === "string" ? (
+                        depth === 0 && /^[A-Z0-9.-]{1,20}$/.test(item) ? (
+                          <button className="font-semibold text-emerald-700 hover:underline" onClick={() => onSelectSymbol(item)}>{item}</button>
+                        ) : renderValue(item)
+                      ) : item && typeof item === "object" ? (
+                        <ObjectFields value={item} onSelectSymbol={onSelectSymbol} depth={depth} />
+                      ) : renderValue(item)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
         {data.length > 20 && (
           <div className="flex items-center justify-between gap-3 py-4 text-sm text-slate-600">
             <button className="rounded-lg border px-3 py-2 disabled:opacity-40" disabled={page === 0} onClick={() => setPage(page - 1)}>Previous</button>
