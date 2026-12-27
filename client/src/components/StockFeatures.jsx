@@ -4,6 +4,7 @@ import ReactApexChart from "react-apexcharts";
 import StockContext from "./context/StockContext";
 
 export const FEATURE_CATEGORIES = {
+  fundamentals: "Fundamentals",
   financials: "Financials",
   filings: "Filings & Insiders",
   intel: "Company Intel",
@@ -11,7 +12,7 @@ export const FEATURE_CATEGORIES = {
 };
 
 const FEATURES = [
-  { id: "metrics", label: "Basic financials", scope: "company", category: "financials" },
+  { id: "metrics", label: "Basic financials", scope: "company", category: "fundamentals" },
   { id: "peers", label: "Company peers", scope: "company", category: "financials" },
   { id: "recommendations", label: "Analyst recommendations", scope: "company", category: "financials" },
   { id: "earnings", label: "Earnings surprises (last 4 quarters)", scope: "company", category: "financials" },
@@ -278,6 +279,262 @@ function ChartGrid({ rows, columns }) {
   );
 }
 
+function isSeriesObject(item) {
+  if (!item || typeof item !== "object" || Array.isArray(item)) return false;
+  return ["annual", "quarterly"].some((key) => {
+    const group = item[key];
+    return (
+      group &&
+      typeof group === "object" &&
+      !Array.isArray(group) &&
+      Object.values(group).some((val) => Array.isArray(val))
+    );
+  });
+}
+
+function formatSeriesPeriodShort(period) {
+  if (!period) return "";
+  const str = String(period);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(str)) {
+    const date = new Date(str + "T00:00:00");
+    if (!Number.isNaN(date.getTime())) {
+      return date.toLocaleDateString(undefined, { month: "short", year: "2-digit" });
+    }
+  }
+  return str.slice(0, 10);
+}
+
+function SeriesSection({ series }) {
+  const periodKeys = ["quarterly", "annual"].filter(
+    (key) => series[key] && typeof series[key] === "object" && Object.keys(series[key]).length > 0
+  );
+  const [periodType, setPeriodType] = useState(periodKeys[0] || "quarterly");
+  const [viewMode, setViewMode] = useState("chart");
+
+  if (!periodKeys.length) return <p className="text-sm text-slate-500">No series data available.</p>;
+
+  const activeGroup = series[periodType] || {};
+  const metricEntries = Object.entries(activeGroup)
+    .map(([metricKey, points]) => {
+      if (!Array.isArray(points)) return null;
+      const validPoints = points
+        .filter((pt) => pt && pt.period != null && typeof pt.v === "number" && Number.isFinite(pt.v))
+        .sort((a, b) => String(a.period).localeCompare(String(b.period)))
+        .slice(-12);
+      if (!validPoints.length) return null;
+      return { metricKey, points: validPoints };
+    })
+    .filter(Boolean);
+
+  const tablePeriods = Array.from(
+    new Set(metricEntries.flatMap((entry) => entry.points.map((pt) => String(pt.period))))
+  )
+    .sort((a, b) => b.localeCompare(a))
+    .slice(0, 12);
+
+  return (
+    <div className="space-y-3 rounded-lg border border-slate-100 bg-slate-50 p-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="text-sm font-semibold text-slate-700">Financial series</span>
+          {periodKeys.length > 0 && (
+            <div
+              role="group"
+              aria-label="Period type"
+              className="inline-flex rounded-full border border-slate-200 bg-slate-100 p-0.5"
+            >
+              {periodKeys.map((key) => (
+                <button
+                  key={key}
+                  type="button"
+                  aria-pressed={periodType === key}
+                  onClick={() => setPeriodType(key)}
+                  className={
+                    "rounded-full px-3 py-1 text-xs font-semibold transition " +
+                    (periodType === key
+                      ? "bg-white text-emerald-700 shadow-sm"
+                      : "text-slate-600 hover:text-slate-900")
+                  }
+                >
+                  {key === "quarterly" ? "Quarterly" : "Annual"}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+        <div
+          role="group"
+          aria-label="Series view"
+          className="data-view-toggle inline-flex rounded-full border border-slate-200 bg-slate-100 p-0.5"
+        >
+          <button
+            type="button"
+            aria-pressed={viewMode === "chart"}
+            onClick={() => setViewMode("chart")}
+            className={
+              "rounded-full px-3 py-1 text-xs font-semibold transition " +
+              (viewMode === "chart"
+                ? "bg-white text-emerald-700 shadow-sm"
+                : "text-slate-600 hover:text-slate-900")
+            }
+          >
+            Chart
+          </button>
+          <button
+            type="button"
+            aria-pressed={viewMode === "table"}
+            onClick={() => setViewMode("table")}
+            className={
+              "rounded-full px-3 py-1 text-xs font-semibold transition " +
+              (viewMode === "table"
+                ? "bg-white text-emerald-700 shadow-sm"
+                : "text-slate-600 hover:text-slate-900")
+            }
+          >
+            Table
+          </button>
+        </div>
+      </div>
+
+      {!metricEntries.length ? (
+        <p className="text-sm text-slate-500">No numeric series available.</p>
+      ) : viewMode === "chart" ? (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {metricEntries.map(({ metricKey, points }) => {
+            const labels = points.map((pt) => formatSeriesPeriodShort(pt.period));
+            const exactLabels = points.map((pt) => String(pt.period));
+            const values = points.map((pt) => pt.v);
+            const latestValue = values[values.length - 1];
+            const latestColor = latestValue >= 0 ? "text-emerald-700" : "text-rose-600";
+            const options = {
+              chart: {
+                type: "bar",
+                toolbar: { show: false },
+                zoom: { enabled: false },
+                animations: { enabled: false },
+              },
+              legend: { show: false },
+              dataLabels: { enabled: false },
+              plotOptions: {
+                bar: {
+                  borderRadius: 3,
+                  columnWidth: "65%",
+                  colors: {
+                    ranges: [
+                      { from: 0, to: Number.MAX_SAFE_INTEGER, color: "#059669" },
+                      { from: Number.MIN_SAFE_INTEGER, to: -1e-12, color: "#e11d48" },
+                    ],
+                  },
+                },
+              },
+              grid: {
+                borderColor: "#eef3ef",
+                strokeDashArray: 4,
+                xaxis: { lines: { show: false } },
+                yaxis: { lines: { show: true } },
+              },
+              xaxis: {
+                categories: labels,
+                axisBorder: { show: false },
+                axisTicks: { show: false },
+                labels: {
+                  style: { colors: "#64748b", fontSize: "10px" },
+                  trim: true,
+                  hideOverlappingLabels: true,
+                },
+              },
+              yaxis: {
+                labels: { show: false },
+              },
+              annotations: {
+                yaxis: [
+                  {
+                    y: 0,
+                    borderColor: "#cbd5e1",
+                    strokeDashArray: 0,
+                    borderWidth: 1,
+                  },
+                ],
+              },
+              tooltip: {
+                y: {
+                  formatter: (val) => formatCompactNumber(val),
+                },
+                x: {
+                  formatter: (_val, opts) => exactLabels[opts && opts.dataPointIndex] || "",
+                },
+              },
+            };
+
+            return (
+              <div
+                key={metricKey}
+                className="mini-chart-card rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"
+              >
+                <div className="mb-2 flex items-baseline justify-between gap-2">
+                  <h3 className="truncate text-sm font-semibold text-slate-700">{formatLabel(metricKey)}</h3>
+                  <span className={"shrink-0 text-sm font-bold tabular-nums " + latestColor}>
+                    {formatCompactNumber(latestValue)}
+                  </span>
+                </div>
+                <ReactApexChart
+                  type="bar"
+                  height={175}
+                  options={options}
+                  series={[{ name: formatLabel(metricKey), data: values }]}
+                />
+              </div>
+            );
+          })}
+        </div>
+      ) : (
+        <div className="stock-table-wrap overflow-x-auto rounded-lg border border-slate-200 bg-white">
+          <table className="min-w-full divide-y divide-slate-200 text-xs">
+            <thead className="bg-slate-50">
+              <tr>
+                <th className="sticky left-0 z-10 bg-slate-50 px-3 py-2 text-left font-semibold text-slate-700">
+                  Metric
+                </th>
+                {tablePeriods.map((period) => (
+                  <th
+                    key={period}
+                    className="whitespace-nowrap px-3 py-2 text-right font-semibold tabular-nums text-slate-600"
+                  >
+                    {period}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {metricEntries.map(({ metricKey, points }) => {
+                const byPeriod = new Map(points.map((pt) => [String(pt.period), pt.v]));
+                return (
+                  <tr key={metricKey} className="hover:bg-slate-50/70">
+                    <td className="sticky left-0 z-10 whitespace-nowrap bg-white px-3 py-2 font-medium text-slate-800">
+                      {formatLabel(metricKey)}
+                    </td>
+                    {tablePeriods.map((period) => {
+                      const val = byPeriod.get(period);
+                      return (
+                        <td
+                          key={period}
+                          className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-slate-700"
+                        >
+                          {typeof val === "number" ? formatCompactNumber(val) : "—"}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function ObjectFields({ value, onSelectSymbol, depth = 0 }) {
   const entries = Object.entries(value);
   if (!entries.length) return <p className="text-sm text-slate-500">No data available.</p>;
@@ -285,7 +542,7 @@ function ObjectFields({ value, onSelectSymbol, depth = 0 }) {
     <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
       {entries.map(([key, item]) => (
         <div key={key} className={item && typeof item === "object" ? "sm:col-span-2 lg:col-span-3" : "min-w-0 rounded-lg bg-slate-50 p-3"}>
-          {item && typeof item === "object" ? (
+          {key === "series" && isSeriesObject(item) ? <SeriesSection series={item} /> : item && typeof item === "object" ? (
             <details open={depth === 0 || undefined} className="rounded-lg border border-slate-100 bg-slate-50 p-3">
               <summary className="cursor-pointer text-sm font-semibold text-slate-700">{formatLabel(key)}</summary>
               <div className="mt-3">
@@ -307,10 +564,10 @@ function ObjectFields({ value, onSelectSymbol, depth = 0 }) {
 
 function Result({ data, onSelectSymbol, depth = 0 }) {
   const [page, setPage] = useState(0);
-  const [viewMode, setViewMode] = useState("table");
+  const [viewMode, setViewMode] = useState("chart");
   useEffect(() => {
     setPage(0);
-    setViewMode("table");
+    setViewMode("chart");
   }, [data]);
   if (Array.isArray(data)) {
     if (!data.length) return <p className="p-4">No data available.</p>;
@@ -338,18 +595,6 @@ function Result({ data, onSelectSymbol, depth = 0 }) {
                 >
                   <button
                     type="button"
-                    aria-pressed={viewMode === "table"}
-                    onClick={() => setViewMode("table")}
-                    className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
-                      viewMode === "table"
-                        ? "bg-white text-emerald-700 shadow-sm"
-                        : "text-slate-600 hover:text-slate-900"
-                    }`}
-                  >
-                    Table
-                  </button>
-                  <button
-                    type="button"
                     aria-pressed={viewMode === "chart"}
                     onClick={() => setViewMode("chart")}
                     className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
@@ -359,6 +604,18 @@ function Result({ data, onSelectSymbol, depth = 0 }) {
                     }`}
                   >
                     Chart
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={viewMode === "table"}
+                    onClick={() => setViewMode("table")}
+                    className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
+                      viewMode === "table"
+                        ? "bg-white text-emerald-700 shadow-sm"
+                        : "text-slate-600 hover:text-slate-900"
+                    }`}
+                  >
+                    Table
                   </button>
                 </div>
               )}
@@ -516,7 +773,7 @@ export default function StockFeatures({ category } = {}) {
         <p className="mt-1 text-sm text-slate-500">{feature.scope === "company" ? `Data for ${stockSymbol}` : "Market-wide data"}</p>
       </div>
       <div className="flex flex-wrap items-end gap-3 rounded-xl border border-slate-100 bg-white p-4 shadow-sm">
-        {category ? (
+        {category && visibleFeatures.length === 1 ? null : category ? (
           <div className="flex flex-wrap gap-2" role="tablist" aria-label={FEATURE_CATEGORIES[category] || "Stock data"}>
             {visibleFeatures.map((item) => {
               const active = feature.id === item.id;
