@@ -5,6 +5,7 @@ import StockContext from "./context/StockContext";
 import StockFeatures from "./StockFeatures";
 
 jest.mock("axios", () => ({ get: jest.fn() }));
+jest.mock("react-apexcharts", () => (props) => <div data-testid="feature-chart">{props.type}</div>);
 
 function renderFeatures() {
   return render(
@@ -87,4 +88,33 @@ test("renders array results as tables for objects and peers", async () => {
   const peersRows = within(peersTable).getAllByRole("row");
   expect(peersRows).toHaveLength(2);
   expect(within(peersRows[1]).getByRole("button", { name: "MSFT" })).toBeInTheDocument();
+});
+
+test("shows Table/Chart toggle for numeric arrays and renders mini bar-chart cards", async () => {
+  axios.get
+    .mockResolvedValueOnce({ data: {} })
+    .mockResolvedValueOnce({
+      data: [
+        { period: "2024-09-30", actual: 1.64, estimate: 1.6, surprise: 0.04 },
+        { period: "2024-06-30", actual: 1.4, estimate: 1.35, surprise: 0.05 },
+        { period: "2024-03-31", actual: 1.53, estimate: 1.5, surprise: 0.03 },
+      ],
+    });
+  renderFeatures();
+  await waitFor(() => expect(axios.get).toHaveBeenCalledTimes(1));
+
+  fireEvent.change(screen.getByLabelText("Stock data"), { target: { value: "earnings" } });
+  expect(await screen.findByRole("table")).toBeInTheDocument();
+  const toggleGroup = screen.getByRole("group", { name: "Data view" });
+  const tableBtn = within(toggleGroup).getByRole("button", { name: "Table" });
+  const chartBtn = within(toggleGroup).getByRole("button", { name: "Chart" });
+  expect(tableBtn).toHaveAttribute("aria-pressed", "true");
+  expect(chartBtn).toHaveAttribute("aria-pressed", "false");
+
+  fireEvent.click(chartBtn);
+  expect(chartBtn).toHaveAttribute("aria-pressed", "true");
+  expect(screen.queryByRole("table")).not.toBeInTheDocument();
+  const charts = screen.getAllByTestId("feature-chart");
+  expect(charts).toHaveLength(3);
+  charts.forEach((chart) => expect(chart).toHaveTextContent("bar"));
 });
