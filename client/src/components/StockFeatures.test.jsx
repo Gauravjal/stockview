@@ -90,7 +90,7 @@ test("renders array results as tables for objects and peers", async () => {
   expect(within(peersRows[1]).getByRole("button", { name: "MSFT" })).toBeInTheDocument();
 });
 
-test("shows Table/Chart toggle for numeric arrays and renders mini bar-chart cards", async () => {
+test("defaults to Chart view for numeric arrays and switches to Table", async () => {
   axios.get
     .mockResolvedValueOnce({ data: {} })
     .mockResolvedValueOnce({
@@ -104,17 +104,82 @@ test("shows Table/Chart toggle for numeric arrays and renders mini bar-chart car
   await waitFor(() => expect(axios.get).toHaveBeenCalledTimes(1));
 
   fireEvent.change(screen.getByLabelText("Stock data"), { target: { value: "earnings" } });
-  expect(await screen.findByRole("table")).toBeInTheDocument();
+  const charts = await screen.findAllByTestId("feature-chart");
+  expect(charts).toHaveLength(3);
+  charts.forEach((chart) => expect(chart).toHaveTextContent("bar"));
+  expect(screen.queryByRole("table")).not.toBeInTheDocument();
+
   const toggleGroup = screen.getByRole("group", { name: "Data view" });
   const tableBtn = within(toggleGroup).getByRole("button", { name: "Table" });
   const chartBtn = within(toggleGroup).getByRole("button", { name: "Chart" });
+  expect(chartBtn).toHaveAttribute("aria-pressed", "true");
+  expect(tableBtn).toHaveAttribute("aria-pressed", "false");
+
+  fireEvent.click(tableBtn);
   expect(tableBtn).toHaveAttribute("aria-pressed", "true");
   expect(chartBtn).toHaveAttribute("aria-pressed", "false");
+  expect(await screen.findByRole("table")).toBeInTheDocument();
+});
 
-  fireEvent.click(chartBtn);
-  expect(chartBtn).toHaveAttribute("aria-pressed", "true");
-  expect(screen.queryByRole("table")).not.toBeInTheDocument();
-  const charts = screen.getAllByTestId("feature-chart");
-  expect(charts).toHaveLength(3);
+test("renders metrics series with Quarterly/Annual and Chart/Table toggles defaulting to Chart", async () => {
+  axios.get.mockResolvedValueOnce({
+    data: {
+      metric: { peBasicExclExtraTTM: 32.1 },
+      series: {
+        quarterly: {
+          currentRatio: [
+            { period: "2024-06-30", v: 0.95 },
+            { period: "2024-09-30", v: 0.87 },
+          ],
+          eps: [
+            { period: "2024-06-30", v: 1.4 },
+            { period: "2024-09-30", v: 1.64 },
+          ],
+        },
+        annual: {
+          currentRatio: [
+            { period: "2023-09-30", v: 0.99 },
+            { period: "2024-09-30", v: 0.87 },
+          ],
+        },
+      },
+    },
+  });
+  const { container } = renderFeatures();
+
+  const charts = await screen.findAllByTestId("feature-chart");
+  expect(charts).toHaveLength(2);
   charts.forEach((chart) => expect(chart).toHaveTextContent("bar"));
+  expect(screen.queryByRole("table")).not.toBeInTheDocument();
+
+  const summaries = Array.from(container.querySelectorAll("details > summary")).map(
+    (el) => el.textContent
+  );
+  expect(summaries).not.toContain("Series");
+
+  const periodGroup = screen.getByRole("group", { name: "Period type" });
+  const quarterlyBtn = within(periodGroup).getByRole("button", { name: "Quarterly" });
+  const annualBtn = within(periodGroup).getByRole("button", { name: "Annual" });
+  expect(quarterlyBtn).toHaveAttribute("aria-pressed", "true");
+  expect(annualBtn).toHaveAttribute("aria-pressed", "false");
+
+  const viewGroup = screen.getByRole("group", { name: "Series view" });
+  const chartBtn = within(viewGroup).getByRole("button", { name: "Chart" });
+  const tableBtn = within(viewGroup).getByRole("button", { name: "Table" });
+  expect(chartBtn).toHaveAttribute("aria-pressed", "true");
+  expect(tableBtn).toHaveAttribute("aria-pressed", "false");
+
+  fireEvent.click(annualBtn);
+  expect(annualBtn).toHaveAttribute("aria-pressed", "true");
+  expect(quarterlyBtn).toHaveAttribute("aria-pressed", "false");
+  expect(screen.getAllByTestId("feature-chart")).toHaveLength(1);
+
+  fireEvent.click(tableBtn);
+  expect(tableBtn).toHaveAttribute("aria-pressed", "true");
+  expect(chartBtn).toHaveAttribute("aria-pressed", "false");
+  const matrixTable = await screen.findByRole("table");
+  const headers = within(matrixTable)
+    .getAllByRole("columnheader")
+    .map((el) => el.textContent);
+  expect(headers).toEqual(["Metric", "2024-09-30", "2023-09-30"]);
 });
