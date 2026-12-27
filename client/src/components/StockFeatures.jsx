@@ -2,26 +2,33 @@ import React, { useContext, useEffect, useState } from "react";
 import axios from "axios";
 import StockContext from "./context/StockContext";
 
+export const FEATURE_CATEGORIES = {
+  financials: "Financials",
+  filings: "Filings & Insiders",
+  intel: "Company Intel",
+  market: "Market",
+};
+
 const FEATURES = [
-  { id: "metrics", label: "Basic financials", scope: "company" },
-  { id: "peers", label: "Company peers", scope: "company" },
-  { id: "recommendations", label: "Analyst recommendations", scope: "company" },
-  { id: "earnings", label: "Earnings surprises (last 4 quarters)", scope: "company" },
-  { id: "filings", label: "SEC filings", scope: "company" },
-  { id: "reported-financials", label: "Reported financials", scope: "company" },
-  { id: "insider-sentiment", label: "Insider sentiment", scope: "company", dates: true },
-  { id: "insider-transactions", label: "Insider transactions", scope: "company", dates: true },
-  { id: "lobbying", label: "Lobbying", scope: "company", dates: true },
-  { id: "government-spending", label: "Government spending", scope: "company", dates: true },
-  { id: "patents", label: "Patents", scope: "company", dates: true },
-  { id: "visa-applications", label: "Visa applications", scope: "company", dates: true },
-  { id: "status", label: "Market status", scope: "market", exchange: true },
-  { id: "holidays", label: "Market holidays", scope: "market", exchange: true },
-  { id: "symbols", label: "Exchange symbols", scope: "market", exchange: true },
-  { id: "news", label: "Market news", scope: "market" },
-  { id: "earnings-calendar", label: "Earnings calendar", scope: "market", dates: true },
-  { id: "ipo-calendar", label: "IPO calendar", scope: "market", dates: true },
-  { id: "fda-calendar", label: "FDA advisory calendar", scope: "market" },
+  { id: "metrics", label: "Basic financials", scope: "company", category: "financials" },
+  { id: "peers", label: "Company peers", scope: "company", category: "financials" },
+  { id: "recommendations", label: "Analyst recommendations", scope: "company", category: "financials" },
+  { id: "earnings", label: "Earnings surprises (last 4 quarters)", scope: "company", category: "financials" },
+  { id: "filings", label: "SEC filings", scope: "company", category: "filings" },
+  { id: "reported-financials", label: "Reported financials", scope: "company", category: "financials" },
+  { id: "insider-sentiment", label: "Insider sentiment", scope: "company", dates: true, category: "filings" },
+  { id: "insider-transactions", label: "Insider transactions", scope: "company", dates: true, category: "filings" },
+  { id: "lobbying", label: "Lobbying", scope: "company", dates: true, category: "intel" },
+  { id: "government-spending", label: "Government spending", scope: "company", dates: true, category: "intel" },
+  { id: "patents", label: "Patents", scope: "company", dates: true, category: "intel" },
+  { id: "visa-applications", label: "Visa applications", scope: "company", dates: true, category: "intel" },
+  { id: "status", label: "Market status", scope: "market", exchange: true, category: "market" },
+  { id: "holidays", label: "Market holidays", scope: "market", exchange: true, category: "market" },
+  { id: "symbols", label: "Exchange symbols", scope: "market", exchange: true, category: "market" },
+  { id: "news", label: "Market news", scope: "market", category: "market" },
+  { id: "earnings-calendar", label: "Earnings calendar", scope: "market", dates: true, category: "market" },
+  { id: "ipo-calendar", label: "IPO calendar", scope: "market", dates: true, category: "market" },
+  { id: "fda-calendar", label: "FDA advisory calendar", scope: "market", category: "market" },
 ];
 
 function formatLabel(label) {
@@ -105,15 +112,23 @@ function Result({ data, onSelectSymbol, depth = 0 }) {
   return <p className="p-4">{renderValue(data)}</p>;
 }
 
-export default function StockFeatures() {
+export default function StockFeatures({ category } = {}) {
   const { stockSymbol, setStockSymbol } = useContext(StockContext);
-  const [featureId, setFeatureId] = useState(FEATURES[0].id);
+  const visibleFeatures = category ? FEATURES.filter((item) => item.category === category) : FEATURES;
+  const [featureId, setFeatureId] = useState(visibleFeatures[0].id);
   const [exchange, setExchange] = useState("US");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [state, setState] = useState({ loading: false, data: null, error: null });
   const [appliedFilters, setAppliedFilters] = useState({ exchange: "US", from: "", to: "" });
-  const feature = FEATURES.find((item) => item.id === featureId);
+
+  useEffect(() => {
+    if (!visibleFeatures.some((item) => item.id === featureId)) {
+      setFeatureId(visibleFeatures[0].id);
+    }
+  }, [category]);
+
+  const feature = visibleFeatures.find((item) => item.id === featureId) || visibleFeatures[0];
 
   useEffect(() => {
     let active = true;
@@ -144,17 +159,42 @@ export default function StockFeatures() {
   return (
     <div className="space-y-5 py-5">
       <div className="rounded-2xl border border-slate-200 bg-gradient-to-r from-emerald-50 to-white p-5">
-        <p className="text-xs font-semibold uppercase tracking-widest text-emerald-700">Market intelligence</p>
+        <p className="text-xs font-semibold uppercase tracking-widest text-emerald-700">
+          {FEATURE_CATEGORIES[category] || "Market intelligence"}
+        </p>
         <h2 className="mt-1 text-xl font-bold text-slate-800">{feature.label}</h2>
         <p className="mt-1 text-sm text-slate-500">{feature.scope === "company" ? `Data for ${stockSymbol}` : "Market-wide data"}</p>
       </div>
       <div className="flex flex-wrap items-end gap-3 rounded-xl border border-slate-100 bg-white p-4 shadow-sm">
-        <label className="flex flex-col gap-1 text-sm font-medium text-slate-600">
-          Stock data
-          <select className="rounded-lg border border-slate-200 bg-white p-2 text-slate-800" value={featureId} onChange={(event) => setFeatureId(event.target.value)}>
-            {FEATURES.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
-          </select>
-        </label>
+        {category ? (
+          <div className="flex flex-wrap gap-2" role="tablist" aria-label={FEATURE_CATEGORIES[category] || "Stock data"}>
+            {visibleFeatures.map((item) => {
+              const active = feature.id === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setFeatureId(item.id)}
+                  className={`rounded-full px-4 py-1.5 text-sm font-medium transition ${
+                    active
+                      ? "bg-emerald-600 text-white shadow-sm"
+                      : "border border-slate-200 bg-white text-slate-700 hover:border-emerald-300 hover:text-emerald-700"
+                  }`}
+                >
+                  {item.label}
+                </button>
+              );
+            })}
+          </div>
+        ) : (
+          <label className="flex flex-col gap-1 text-sm font-medium text-slate-600">
+            Stock data
+            <select className="rounded-lg border border-slate-200 bg-white p-2 text-slate-800" value={featureId} onChange={(event) => setFeatureId(event.target.value)}>
+              {visibleFeatures.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
+            </select>
+          </label>
+        )}
         {feature.exchange && (
           <label className="flex flex-col gap-1">
             Exchange code
