@@ -1,6 +1,8 @@
 # StockView
 
 StockView is a React stock dashboard backed by a Spring Boot API. Stock data requests are sent to the backend, which uses Finnhub for search, quotes, company profiles and news, and Alpha Vantage for chart history. Provider credentials stay on the server and are never shipped to the browser.
+<img width="3693" height="5437" alt="NotebookLM Mind Map (1)" src="https://github.com/user-attachments/assets/02c08588-719f-4a44-8455-e61c27639f4f" />
+
 
 ## Run locally
 
